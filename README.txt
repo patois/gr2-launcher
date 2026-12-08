@@ -1,0 +1,136 @@
+GR-2 launcher
+==============
+
+Independent graphical launcher; the firmware patcher remains a separate
+project in ../gr2-fw-launcher-mod. No sibling checkout is needed at runtime.
+
+Boot -> menu -> selected app -> menu after normal Quit.
+Choosing Original Synth, a failed app, launcher failure or held SHIFT + PLAY + PRESET
+emergency gesture ends the custom session and returns to vendor runrs. A normal
+zero exit reopens the menu with no countdown. The patched firmware stays installed.
+
+Runtime: Linux ARM64, Python 3.11 (standard library only), system SDL2 with
+KMSDRM, root access to panel GPIO/SPI and /dev/uinput. Hardware access adapts
+PanelSPI and bit assignments from the local ScummVM hardware reference.
+There is no firmware version/hash allowlist.
+
+Installation
+-------------
+Build: python3 build.py
+This runs tests and verifies the standalone dist/gr2-launcher.tar bundle.
+Extract under /media/internal, producing /media/internal/gr2-launcher/launch.sh,
+or under a mounted USB drive as <mount>/gr2-launcher/launch.sh.
+Keep the top-level gr2-launcher directory name. Save an existing config.json
+before replacing an installation. SHA256SUMS.json audits bundle files.
+The firmware hook chooses USB before internal and supplies the boot protocol.
+No OS package installation, firmware write or overlay remount is performed.
+
+Add applications under /media/internal/apps/<app>/gr2-app.json, or
+<mounted-usb>/apps/<app>/gr2-app.json. Read APP_FORMAT.txt for the schema,
+ScummVM integration, compatible foreground commands and input mappings.
+The menu refreshes every 2 seconds; USB wins for duplicate app ids.
+
+Navigate with OP, select with OP push/PLAY, or touch a card then START.
+PRESET chooses Original Synth. The 8-second default countdown is cancelled by
+interaction. Set countdown_seconds to 0 to keep the menu open indefinitely.
+Hold PLAY + PRESET for 3 seconds to stop an app and return to the launcher.
+Hold SHIFT + PLAY + PRESET for 3 seconds to stop it and start the stock synth.
+Both gestures work outside the app, even without an app-native Quit.
+They do not apply after entering ursengine: it owns the panel at that point.
+Reopening the launcher from stock currently requires a service restart/reboot.
+
+Configuration and development
+------------------------------
+config.json: platform hardware (default); countdown_seconds;
+scan_seconds; recovery_seconds; op_sign (-1 or +1); touch_rotation (0/90/180/270);
+extra_app_roots (additional absolute paths). Unknown fields fail closed.
+
+python3 launcher.py --check      Validate configuration, no hardware access.
+python3 launcher.py --list       List apps, no hardware access.
+python3 launcher.py --preview    Display a sample menu on the development host.
+SDL_VIDEODRIVER=dummy python3 launcher.py --preview --snapshot preview.png
+python3 -m unittest discover -s tests -v
+
+launch.sh uses isolated Python mode and the absolute installation path.
+Drawing uses bundled bitmap glyphs through ctypes/SDL2. No Pygame, Qt,
+browser, SDL_ttf, network service or additional Python package is needed.
+The supervisor polls the panel at about 1 kHz; the menu redraws only when
+necessary, at most 30 Hz. Discovery is bounded to 512 menu entries.
+
+Failure handling and ownership
+-------------------------------
+The parent exclusively owns panel GPIO/SPI and virtual input. The menu runs
+in a child; after selection it closes before the app starts. The parent stays
+alive to read recovery buttons and supervise the app. After the app exits it
+terminates remaining processes in its dedicated process group, releases keys
+and destroys virtual devices before opening the menu again. On handoff to
+stock, it restores SPI settings, GPIO8 mode/level and the touchscreen grab.
+Vendor startup initializes its remaining state as usual.
+The launcher never stops/restarts rs.service, its own parent. It stops only a
+competing splashscreen.service before opening the display. Overlay mount settings remain unchanged.
+Shared volume updates and restores the Phones mixer per app session. For
+ordinary ALSA-default apps, Master uses an app-local softvol stage. Native
+DSP apps can retain their own Master gain without double attenuation.
+The separate Tools screen shows all panel buttons, all 14 encoders and five
+ADC channels (including fader, Phones and Master). The ADC is opened only
+while Tools is visible or an app requests input_analog. Changed registers
+are restored before leaving that diagnostic/app session.
+Powering down: select Original Synth in the launcher, or hold
+SHIFT + PLAY + PRESET for three seconds from an app. Once the stock synth
+is running, use its normal power-button shutdown. This is the supported
+workflow for the initial release. The power button is not handled during
+launcher/app sessions; direct shutdown is a future launcher enhancement.
+
+Boot interface 1: the parent sends READY after the first menu frame and PING
+once a second. During the menu, a missing UI heartbeat for 3 seconds triggers
+cleanup; during an app, the hardware supervisor provides the heartbeat and
+recovery gesture. A frozen arbitrary app cannot be detected semantically;
+the recovery gesture terminates it. If the supervisor itself fails/hangs,
+the firmware hook's independent watchdog terminates its process group.
+The boot-status descriptor is never inherited by UI or app processes.
+
+These are process-level recovery mechanisms, not a guarantee against kernel,
+driver, storage or power failures. SIGKILL cannot run the parent's hardware
+cleanup. Apps must not escape the process group or claim the physical panel.
+An unplug during an app can prevent app saves or leave filesystem errors.
+Physical orientation and per-game controls require testing on the unit.
+
+Project layout
+---------------
+launcher.py, launch.sh            Entry points
+ gr2launcher/discovery.py         Mounts and manifest-only app discovery
+ gr2launcher/hardware.py          Exclusive panel, ADC and input decoder
+ gr2launcher/touch.py             Exclusive kernel touchscreen transport
+ gr2launcher/bridge.py            App keyboard/mouse virtual input
+ gr2launcher/supervisor.py        Protocol, processes, recovery and handoff
+ gr2launcher/ui.py, graphics.py   Display-only SDL menu and input diagnostic
+build.py, tests/                 Verified bundle and automated checks
+
+Tools opens via its screen button, the final OP menu entry, or keyboard T.
+It is separate from application discovery and does not create an app entry.
+Touch is normalized from kernel axis ranges and transformed once according
+to touch_rotation; menu touch does not depend on SDL touch-to-mouse synthesis.
+
+The GR-2 configures its USB gadget network inside ursengine. On a cold boot,
+SSH over USB may be unavailable until Original Synth has run once. Service
+restarts after that retain the already configured USB network.
+
+Native applications such as GrainBrick can request input_events plus
+input_analog and controls none. They consume the launcher's optional JSON
+input feed and create their own virtual gamepad/volume adapter, while the
+launcher retains exclusive physical SPI/GPIO/ADC ownership and recovery.
+See APP_FORMAT.txt. This interface extension does not alter the firmware hook.
+
+Shared volume: ordinary manifests default to volume alsa, using supervisor-owned
+Phones and a private ALSA Master stage. GrainBrick uses volume native: shared
+Phones plus its existing DSP Master gain. See APP_FORMAT.txt for routing and
+opt-out profiles. The knobs are sampled before playback begins; settings are
+restored after the app tree exits. No extra daemon or firmware update is needed.
+
+Source-only distribution and required inputs
+-------------------------------------------
+This repository ships launcher source, tests, configuration and build tools.
+It contains no third-party applications, firmware or games. Run python3 build.py
+to generate and verify your own launcher archive locally. The launcher itself
+needs Python 3 and the instrument's existing native graphics/audio interfaces;
+application builds are handled by their separate conversion projects.

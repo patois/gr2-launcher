@@ -1,0 +1,236 @@
+"""Display-only child. Never opens SPI/GPIO or starts applications."""
+import json
+import math
+import os
+import select
+import socket
+import time
+from .graphics import SDL
+from .hardware import BUTTON_BITS, ENCODER_BITS
+
+CYAN=(71,210,197)
+MUTED=(143,160,174)
+ORANGE=(246,174,88)
+
+
+class Menu:
+    def __init__(self,apps=(),countdown=0):
+        self.apps=list(apps);self.selected='stock'
+        self.deadline=time.monotonic()+countdown if countdown else None
+        self.rotation=0;self.warning_count=0
+        self.tools=False;self.buttons={};self.turns={};self.analog={};self.last_input=''
+
+    def interact(self):self.deadline=None
+
+    def update(self,apps):
+        self.apps=apps
+        if self.selected not in self.ids():self.selected='stock'
+
+    def ids(self):return ['stock']+[a['id'] for a in self.apps]+['tools']
+
+    def move(self,delta):
+        self.interact();ids=self.ids()
+        self.selected=ids[(ids.index(self.selected)+delta)%len(ids)]
+
+    def tap(self,x,y):
+        self.interact()
+        if self.rotation==180:x,y=1023-x,599-y
+        elif self.rotation==90:x,y=int(y*1024/600),int((1024-x)*600/1024)
+        elif self.rotation==270:x,y=int((600-y)*1024/600),int(x*600/1024)
+        if self.tools:
+            if 806<=x<=992 and 20<=y<=90:return 'back'
+            self.last_input='TOUCH '+str(x)+', '+str(y)
+            return None
+        if 806<=x<=992 and 20<=y<=90:return 'tools'
+        if 32<=x<=992 and 106<=y<=207:
+            if self.selected=='stock':return 'stock'
+            self.selected='stock'
+        if 806<=x<=992 and 518<=y<=574:return self.selected
+        for app,box in self.cards():
+            a,b,w,h=box
+            if a<=x<a+w and b<=y<b+h:
+                if self.selected==app['id']:return self.selected
+                self.selected=app['id'];break
+        if self.apps and 465<=y<=500:
+            direction=-1 if 32<=x<130 else 1 if 890<=x<=992 else 0
+            if direction:
+                page=max(0,self.ids().index(self.selected)-1)//4
+                page=(page+direction)%math.ceil(len(self.apps)/4)
+                self.selected=self.apps[page*4]['id']
+
+    def cards(self):
+        index=0 if self.selected=='tools' else self.ids().index(self.selected)
+        page=max(0,index-1)//4
+        for offset,app in enumerate(self.apps[page*4:page*4+4]):
+            yield app,(32+(offset%2)*488,229+(offset//2)*115,472,99)
+
+    def draw(self,sdl):
+        if self.tools:return self.draw_tools(sdl)
+        sdl.clear()
+        sdl.text('GR-2',32,27,5,CYAN)
+        sdl.text('APPLICATION LAUNCHER',220,36,3)
+        sdl.text('CHOOSE WHAT TO PLAY',32,78,2,MUTED)
+        sdl.rect(806,24,186,55,(28,55,59) if self.selected=='tools' else (25,34,45))
+        sdl.text('TOOLS',843,42,3,CYAN)
+        selected=self.selected=='stock'
+        sdl.rect(32,106,960,101,(45,38,31) if selected else (26,31,39))
+        sdl.rect(32,106,6,101,ORANGE)
+        if selected:sdl.rect(32,106,960,101,ORANGE,True)
+        sdl.text('ORIGINAL SYNTH',55,124,4,ORANGE)
+        sdl.text('CONTINUE TO THE GR-2',56,169,2,MUTED)
+        if self.deadline:
+            remain=max(0,math.ceil(self.deadline-time.monotonic()))
+            sdl.text('STARTING IN '+str(remain)+'S',752,151,2,ORANGE)
+        else:sdl.text('URSENGINE',854,151,2,MUTED)
+        for app,(x,y,w,h) in self.cards():
+            selected=self.selected==app['id']
+            sdl.rect(x,y,w,h,(28,55,59) if selected else (25,34,45))
+            if selected:sdl.rect(x,y,w,h,CYAN,True)
+            sdl.text(app['name'],x+17,y+17,3,CYAN if selected else (226,233,238),24)
+            sdl.text(app.get('description',''),x+17,y+53,2,MUTED,35)
+            sdl.text(app['source']+' / '+app.get('kind','app'),x+17,y+78,1,MUTED,65)
+        if not self.apps:
+            sdl.text('NO APPLICATIONS FOUND',54,260,3)
+            sdl.text('ADD GR2-APP.JSON ENTRIES UNDER APPS/',54,306,2,MUTED)
+            sdl.text('ON INTERNAL STORAGE OR A MOUNTED USB DRIVE',54,337,2,MUTED)
+        pages=max(1,math.ceil(len(self.apps)/4))
+        page=1 if self.selected=='tools' else max(0,self.ids().index(self.selected)-1)//4+1
+        sdl.text('< PREV',32,479,2,MUTED)
+        sdl.text(str(len(self.apps))+' ENTRIES  /  PAGE '+str(page)+' OF '+str(pages),315,479,2,MUTED)
+        sdl.text('NEXT >',920,479,2,MUTED)
+        sdl.rect(32,509,960,1,(51,65,78))
+        sdl.text('OP: SELECT   PUSH / PLAY: START',32,529,2)
+        sdl.text('HOLD PLAY+PRESET: MENU   ADD SHIFT: SYNTH',32,558,2,MUTED)
+        sdl.rect(806,518,186,56,CYAN)
+        sdl.text('START >',834,538,3,(14,20,28))
+        if self.warning_count:sdl.text(str(self.warning_count)+' APP WARNINGS IN LOG',32,590,1,ORANGE)
+
+    def panel(self,event):
+        kind,name,value=event
+        self.last_input=str(name)+' '+str(value)
+        if kind=='button':self.buttons[name]=value
+        elif kind=='turn':self.turns[name]=self.turns.get(name,0)+value
+
+    def draw_tools(self,sdl):
+        sdl.clear();sdl.text('INPUT CHECK',32,32,4,CYAN)
+        sdl.rect(806,24,186,55,(25,34,45));sdl.text('< APPS',830,42,3,CYAN)
+        sdl.text('BUTTONS',32,100,2,MUTED)
+        for i,name in enumerate(BUTTON_BITS):
+            x=32+(i%7)*139;y=130+(i//7)*53
+            pressed=self.buttons.get(name,False)
+            sdl.rect(x,y,128,42,CYAN if pressed else (25,34,45))
+            sdl.text(name.replace('OP_PUSH','OP PUSH'),x+8,y+15,2,(14,20,28) if pressed else (226,233,238),9)
+        sdl.text('ENCODERS: CUMULATIVE STEPS',32,247,2,MUTED)
+        for i,name in enumerate(ENCODER_BITS):
+            x=32+(i%7)*139;y=275+(i//7)*58
+            sdl.rect(x,y,128,49,(25,34,45));sdl.text(name,x+8,y+8,2,MUTED)
+            sdl.text(str(self.turns.get(name,0)),x+8,y+30,2,CYAN)
+        labels=['ANALOG 0','ANALOG 1','FADER','PHONES','MASTER']
+        for i,name in enumerate(labels):
+            x=32+i*195;raw=self.analog.get(str(i))
+            sdl.text(name,x,420,2,MUTED)
+            sdl.rect(x,449,175,15,(25,34,45))
+            if raw is not None:sdl.rect(x,449,round(175*raw/65535),15,CYAN)
+            sdl.text(str(raw) if raw is not None else 'WAITING',x,480,2)
+        sdl.text(self.last_input,32,529,2,ORANGE,75)
+        sdl.text('PLAY+PRESET: APPS   SHIFT+PLAY+PRESET: ORIGINAL SYNTH',32,568,2,MUTED)
+
+
+def run(fd=None,preview=False,snapshot=None,demo=False):
+    os.environ.setdefault('SDL_VIDEO_DOUBLE_BUFFER','1')
+    os.environ.setdefault('SDL_RENDER_VSYNC','1')
+    os.environ['SDL_TOUCH_MOUSE_EVENTS']='0'
+    os.environ['SDL_MOUSE_TOUCH_EVENTS']='0'
+    connection=socket.socket(fileno=fd) if fd is not None else None
+    if connection:connection.setblocking(False)
+    menu=Menu()
+    if preview:
+        menu.update([{'id':str(i),'name':name,'description':desc,'source':source,'kind':'app'}
+                     for i,(name,desc,source) in enumerate([
+                         ('ScummVM','Adventure games','USB'),('Your application','Ready to launch','Internal')])])
+    buffer=b'';last_ping=0;ready=False;dirty=True;next_frame=0;last_count=-1
+    note='PRESS KEYS OR TOUCH THE SCREEN';key_note='';touch_note=''
+    sdl=SDL()
+    def send(message):
+        if connection:connection.sendall(json.dumps(message).encode()+b'\n')
+    def choose(identity):
+        if identity in ('tools','back'):
+            menu.tools=identity=='tools';menu.interact()
+            send({'type':'tools','enabled':menu.tools})
+            return None
+        if connection:send({'type':'choose','id':identity})
+        return 0
+    try:
+        while True:
+            now=time.monotonic()
+            if connection and select.select([connection],[],[],0)[0]:
+                data=connection.recv(65536)
+                if not data:return 0
+                buffer+=data
+                if len(buffer)>1048576:raise RuntimeError('UI message exceeds limit')
+                while b'\n' in buffer:
+                    line,buffer=buffer.split(b'\n',1);msg=json.loads(line)
+                    kind=msg['type'];dirty=True
+                    if kind=='shutdown':return 0
+                    if kind=='apps':menu.update(msg['apps']);menu.warning_count=msg.get('warnings',0)
+                    elif kind=='config':
+                        menu.rotation=msg['touch_rotation']
+                        menu.deadline=now+msg['countdown_seconds'] if msg['countdown_seconds'] else None
+                    elif kind=='move' and not menu.tools:menu.move(msg['delta'])
+                    elif kind=='activate' and not menu.tools:
+                        if choose(menu.selected) is not None:return 0
+                    elif kind=='stock':return choose('stock')
+                    elif kind=='back':choose('back')
+                    elif kind=='interact':menu.interact()
+                    elif kind=='tap':
+                        result=menu.tap(msg['x'],msg['y'])
+                        if result is not None and choose(result) is not None:return 0
+                    elif kind=='panel' and menu.tools:menu.panel(msg['event'])
+                    elif kind=='analog':menu.analog=msg['values']
+                    elif kind=='panel' and demo:
+                        event,name,value=msg['event']
+                        note=str(name)+' '+('DOWN' if value else 'UP') if event=='button' else str(name)+' '+str(value)
+                    elif kind=='touch' and demo:
+                        event,x,y=msg['event'];touch_note='TOUCH '+event+' '+str(x)+', '+str(y)
+            for event in sdl.events():
+                dirty=True
+                if event[0]=='quit':return choose('stock')
+                if event[0]=='key':
+                    _,key,down=event
+                    if down:
+                        menu.interact();key_note='MAPPED KEY '+str(key)
+                        if key in (1073741905,1073741903) and not menu.tools:menu.move(1)
+                        elif key in (1073741906,1073741904) and not menu.tools:menu.move(-1)
+                        elif key in (13,32) and not demo and not menu.tools:
+                            if choose(menu.selected) is not None:return 0
+                        elif key==ord('t') and not demo:choose('tools')
+                        elif key==27:
+                            if choose('back' if menu.tools else 'stock') is not None:return 0
+                elif event[0]=='tap':
+                    _,x,y=event;touch_note='TOUCH '+str(x)+', '+str(y)
+                    if demo:
+                        if 710<=x<=990 and 470<=y<=570:return 0
+                    else:
+                        result=menu.tap(x,y)
+                        if result is not None and choose(result) is not None:return 0
+            count=math.ceil(menu.deadline-now) if menu.deadline else -1
+            if count!=last_count:dirty=True;last_count=count
+            if menu.deadline and now>=menu.deadline:return choose('stock')
+            if (dirty and now>=next_frame) or not ready:
+                if demo:
+                    sdl.clear();sdl.text('INPUT CHECK',40,45,5,CYAN)
+                    sdl.text('THIS IS AN APPLICATION RUNNING UNDER THE LAUNCHER',40,130,2)
+                    sdl.text(note,40,230,3,ORANGE)
+                    sdl.text(key_note,40,280,2,MUTED)
+                    sdl.text(touch_note,40,315,2,CYAN)
+                    sdl.text('HOLD PLAY+PRESET: MENU   ADD SHIFT: SYNTH',40,360,2,MUTED)
+                    sdl.rect(710,470,280,100,CYAN);sdl.text('QUIT TO SYNTH',735,510,3,(14,20,28))
+                else:menu.draw(sdl)
+                if snapshot:sdl.snapshot(snapshot);return 0
+                sdl.present();dirty=False;next_frame=now+1/30
+                if not ready:send({'type':'ready'});ready=True
+            if now-last_ping>=1:send({'type':'ping'});last_ping=now
+            time.sleep(.005)
+    finally:
+        sdl.close()
+        if connection:connection.close()

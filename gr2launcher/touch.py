@@ -1,0 +1,140 @@
+"""Exclusive evdev touchscreen reader, independent of vendor SDL touch support."""
+import fcntl
+import os
+from pathlib import Path
+import struct
+
+EVENT=struct.Struct('@llHHi')
+
+
+def transform(x,y,rotation):
+    if rotation==90:x,y=y,1-x
+    elif rotation==180:x,y=1-x,1-y
+    elif rotation==270:x,y=1-y,x
+    return round(max(0,min(1,x))*1023),round(max(0,min(1,y))*599)
+
+
+class Contacts:
+    """One contact owns a gesture; additional fingers never steal it."""
+    def __init__(self,mt,ranges,rotation):
+        self.mt,self.ranges,self.rotation=mt,ranges,rotation
+        self.slots={};self.slot=0;self.owner=None;self.blocked=False
+        self.position=(512,300);self.dropped=False
+
+    def point(self,contact):
+        return transform(*[(contact[key]-low)/(high-low)
+                           for key,(low,high) in zip(('x','y'),self.ranges)],self.rotation)
+
+    def feed(self,kind,code,value):
+        if kind==0 and code==3:
+            self.dropped=True;self.blocked=True;self.slots={};self.owner=None
+            return [('cancel',*self.position)]
+        if self.dropped:
+            if kind==0 and code==0:self.dropped=False
+            return []
+        if kind==3 and code==47:
+            if not 0<=value<256:raise ValueError('Invalid touchscreen slot')
+            self.slot=value
+        slot=self.slots.setdefault(self.slot if self.mt else 0,{'id':-1,'x':None,'y':None})
+        if kind==3:
+            if code==57 and self.mt:slot['id']=value
+            elif code==(53 if self.mt else 0):slot['x']=value
+            elif code==(54 if self.mt else 1):slot['y']=value
+        elif kind==1 and code==330 and not self.mt:slot['id']=0 if value else -1
+        if kind!=0 or code!=0:return []
+        contacts={i:c for i,c in self.slots.items() if c['id']>=0}
+        if self.blocked:
+            if not contacts:self.blocked=False
+            return []
+        if self.owner is not None:
+            if self.owner not in contacts:
+                self.owner=None;self.blocked=bool(contacts)
+                return [('up',*self.position)]
+            contact=contacts[self.owner]
+            if contact['x'] is not None and contact['y'] is not None:
+                position=self.point(contact)
+                if position!=self.position:
+                    self.position=position;return [('move',*position)]
+        elif contacts:
+            owner=min(contacts);contact=contacts[owner]
+            if contact['x'] is not None and contact['y'] is not None:
+                self.owner=owner;self.position=self.point(contact)
+                return [('down',*self.position)]
+        return []
+
+
+def abs_info(fd,code):
+    data=bytearray(24);fcntl.ioctl(fd,0x80184540+code,data,True)
+    return struct.unpack('=6i',data)
+
+
+class Touch:
+    def __init__(self,rotation=0,device='auto'):
+        self.fd=None;self.grabbed=False;self.mapper=None;self.buffer=b''
+        candidates=[]
+        if device=='off':return
+        for path in sorted(Path('/sys/class/input').glob('event*')):
+            if device!='auto' and path.name!=Path(device).name:continue
+            base=path/'device'
+            def mask(name):
+                value=0
+                for word in (base/name).read_text().split():value=(value<<64)|int(word,16)
+                return value
+            axes=mask('capabilities/abs');keys=mask('capabilities/key')
+            mt=all(axes&(1<<c) for c in (47,53,54,57))
+            single=all(axes&(1<<c) for c in (0,1)) and bool(keys&(1<<330))
+            if mask('properties')&2 and (mt or single):candidates.append((path.name,mt))
+        if len(candidates)>1:raise RuntimeError('Multiple physical touchscreens; refusing to guess')
+        if not candidates:
+            if device!='auto':raise RuntimeError('Selected touchscreen is unavailable: '+device)
+            return
+        name,mt=candidates[0]
+        try:
+            self.fd=os.open('/dev/input/'+name,os.O_RDONLY|os.O_NONBLOCK|os.O_CLOEXEC)
+            ranges=[abs_info(self.fd,c)[1:3] for c in ((53,54) if mt else (0,1))]
+            if any(high<=low for low,high in ranges):raise ValueError('Invalid touch axis ranges')
+            fcntl.ioctl(self.fd,0x40044590,1);self.grabbed=True
+            self.mapper=Contacts(mt,ranges,rotation)
+            self.resync()
+            print('gr2-launcher: touchscreen '+name+' '+str(ranges),flush=True)
+        except BaseException:self.close();raise
+
+    def resync(self):
+        mapper=self.mapper
+        mapper.owner=None;mapper.slots={};mapper.blocked=True
+        if mapper.mt:
+            info=abs_info(self.fd,47);count=info[2]+1
+            if not 1<=count<=256:raise ValueError('Invalid touch slot count')
+            mapper.slot=info[0];values={}
+            for code in (57,53,54):
+                data=bytearray(struct.pack('=i',code)+bytes(4*count))
+                fcntl.ioctl(self.fd,(2<<30)|(len(data)<<16)|(ord('E')<<8)|0x0a,data,True)
+                values[code]=struct.unpack('='+str(count)+'i',data[4:])
+            mapper.slots={i:dict(id=values[57][i],x=values[53][i],y=values[54][i]) for i in range(count)}
+        else:
+            data=bytearray(96);fcntl.ioctl(self.fd,(2<<30)|(len(data)<<16)|(ord('E')<<8)|0x18,data,True)
+            mapper.slots={0:dict(id=0 if data[330//8]&(1<<(330%8)) else -1,
+                                 x=abs_info(self.fd,0)[0],y=abs_info(self.fd,1)[0])}
+        mapper.blocked=any(c['id']>=0 for c in mapper.slots.values())
+
+    def poll(self):
+        if self.fd is None:return []
+        result=[]
+        # Bound each poll so floods cannot starve the hardware recovery chord.
+        try:data=os.read(self.fd,EVENT.size*128)
+        except BlockingIOError:return []
+        if not data:raise RuntimeError('Touchscreen disconnected')
+        self.buffer+=data
+        while len(self.buffer)>=EVENT.size:
+            _,_,kind,code,value=EVENT.unpack(self.buffer[:EVENT.size]);self.buffer=self.buffer[EVENT.size:]
+            result+=self.mapper.feed(kind,code,value)
+            if kind==0 and code==0 and getattr(self,'resync_pending',False):
+                self.resync();self.resync_pending=False
+            if kind==0 and code==3:self.resync_pending=True
+        return result
+
+    def close(self):
+        if self.fd is not None:
+            try:
+                if self.grabbed:fcntl.ioctl(self.fd,0x40044590,0)
+            finally:os.close(self.fd);self.fd=None

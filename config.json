@@ -1,0 +1,9 @@
+{
+  "platform": "hardware",
+  "countdown_seconds": 8,
+  "scan_seconds": 2,
+  "recovery_seconds": 3,
+  "op_sign": -1,
+  "touch_rotation": 0,
+  "extra_app_roots": []
+}

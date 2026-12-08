@@ -1,0 +1,144 @@
+Validation: 2026-12-07
+=======================
+
+Development host: macOS ARM64. Runtime: physical GR-2,
+CM4 Rev 1.1, Linux 6.6.78-v8-fastgoodix+, Python 3.11.2.
+The device clock reports August; timestamps in its journal differ from host.
+
+30 automated tests passed on Linux ARM64 (7.966 seconds).
+23 non-process tests pass on macOS; 7 Linux process tests skip there.
+Cases include manifest safety, no ScummVM subdirectory/game enumeration,
+USB precedence, dynamic catalog updates, startup-held/debounced buttons,
+quadrature, touch normalization/ownership/dropped-frame handling, chord
+selection/timing, virtual key ownership and session protocol fragmentation.
+Real Linux child processes cover menu crash/stall, app failure, normal Quit
+reopening the menu without countdown, TERM-resistant apps returning to menu
+or stock, and orphan cleanup. READY is sent once across menu/app cycles.
+SDL2 headless render and UI countdown/READY/PING/selection were also exercised.
+
+Physical testing:
+- Installed the standalone bundle under /media/internal/gr2-launcher.
+- Existing patched firmware hook launched it and acknowledged READY.
+- Owner confirmed menu appearance and OP navigation.
+- Initial SDL touch position was incorrect. Direct evdev input now scales
+  Goodix ranges 0..799 / 0..479 to the 1024x600 display. Owner confirmed touch
+  and all controls work in the revised Tools screen, including encoders/fader.
+- Tools is separate from application discovery. The old diagnostic app was
+  moved to /media/internal/projects/input-check-old, outside the app catalog.
+- ScummVM is the only installed app card, supplied by a new explicit manifest.
+  The existing ScummVM code, games and configuration were not modified.
+- Observed ScummVM launch and subsequent return to stock in service logs.
+- Owner power-cycled the unit; installed firmware/hook and launcher persisted.
+- Owner confirmed all three final physical return paths: ScummVM Quit to
+  launcher; held PLAY+PRESET to launcher; held SHIFT+PLAY+PRESET to stock.
+  Menu reentry has no boot countdown.
+
+Idle physical CPU sample after batching text rectangles: supervisor about
+10 percent of one CPU core; menu about 2 percent of one core. Approximate RSS
+15 MiB parent / 81 MiB SDL child. Diagnostic redraws and active apps differ.
+
+Firmware preservation checked with sha256sum before/after installation:
+/home/gr2/runrs
+  de9171cb642ac4883b82a74f4d7a2a258e549ad4ce4cf8954a5fc61d80ff1925
+/home/gr2/ursengine
+  0be6f93707e8ce0e18837732a2795dafc8c8df395d169dc5e04623b7eb6297a4
+/usr/local/libexec/gr2-boot-hook.py
+  a5a3ab6051a33d7dc642e485aaa236ebcf53e1c9945d4d61bbbde3beb34789bf
+
+All 14 payload files matched SHA256SUMS.json on the device after deployment.
+A pre-control-fix launcher backup and the firmware checksum baseline are in
+/media/internal/projects. No firmware update, overlay remount, OS package
+installation, vendor binary patch or service-definition change was performed.
+The stock runrs executes its own existing SDL symlink setup on service restart.
+
+Limits: physical USB app hotplug/priority, every game-specific control and
+arbitrary kernel/driver failures have not been comprehensively tested.
+The stock synth owns the panel after the launcher exits, so launcher gestures
+are unavailable there. USB gadget networking is initialized by ursengine;
+a cold boot into the launcher can lack SSH until stock has run once.
+
+2026-12-07 native-input extension:
+Optional manifest input_analog (requiring input_events) streams ADC values
+through the app input socket while retaining supervisor ownership. ADC
+registers are restored after the app. All 32 tests passed on ARM64 Linux,
+including a new analog delivery/cleanup integration test. The physical
+GrainBrick port now uses this interface from /media/internal/apps/grainbrick;
+owner confirmed controls, fader, sample loading/playback and return-to-menu.
+Firmware files still matched the baseline checksums after deployment.
+
+2026-12-08 shared volume regression fix:
+ScummVM's manifest bypassed its old input-session.py wrapper, including that
+wrapper's volume service. Shared volume now lives inside the launcher parent.
+Default ALSA apps get a private softvol Master stage plus hardware Phones;
+native DSP apps get shared Phones and retain their existing Master gain.
+Legacy input_analog manifests default to app-owned volume for compatibility.
+Explicit volume profiles are installed for ScummVM (alsa) and GrainBrick
+(native). GrainBrick skips its own Phones mixer when the supervisor owns it.
+
+42 launcher tests pass on the physical GR-2's Linux/Python environment without
+opening real hardware in the tests. These cover volume curves, control schema
+conflicts, mute-before-playback, restored/removed controls, failed setup,
+independent channels/deadband, native gain delegation, legacy profile defaults,
+process environment preparation and cleanup. 72 GrainBrick port tests pass,
+including shared-versus-legacy Phones ownership. Shell checks pass.
+
+Installed launcher bundle checksums and firmware baseline were verified.
+Backup: /media/internal/projects/gr2-volume-backup-20260813-161541/before.tar
+The boot hook, runrs and vendor engine are unchanged. The menu is held open
+for testing; the on-disk boot countdown remains its original eight seconds.
+Owner confirmed both Master and Phones respond correctly in a playing
+ScummVM game and in GrainBrick after this update. Shared volume startup was
+also observed in the device service journal; no firmware checksums changed.
+
+Shared-audio guard, 2026-12-08
+------------------------------
+The private ALSA config clears deferred system hooks so /etc/asound.conf cannot
+replace its Master softvol default after parsing. No system ALSA configuration
+is changed. A null-PCM regression test covers this behavior. Physical acceptance
+of the new app conversions is tracked in their individual VALIDATION.txt files.
+
+Public runtime cleanup, 2026-12-08
+--------------------------------
+The public runtime contains only the physical panel/ADC implementation.
+Process tests replace device classes with isolated test doubles; they do not
+open physical controls. No private test infrastructure is required to build,
+install or run the launcher.
+
+2026-12-08 public runtime regression pass:
+All 45 tests passed on the physical instrument's Linux/Python environment
+in 16.087s. Device classes were replaced in process tests; no concurrent
+physical panel/ADC reader was opened.
+
+ADC register snapshot correction, 2026-12-08
+------------------------------------------
+A PaulXStretch launch safely fell through to stock before the app started,
+because initial Master/Phones samples were missing. Repeated ADC open/close
+cycles reproduced the issue. Separate register opcode write and response read
+syscalls intermittently returned conversion bytes instead of register values;
+restoring those snapshots could enable the ADC fixed test pattern.
+A combined I2C_RDWR transfer with repeated START passed 2,000 register reads
+without a mismatch on the physical CM4. PanelADC now uses this transaction.
+See https://www.ti.com/lit/ds/symlink/tla2528.pdf section 7.5.1.1.
+Two regression tests cover successive-session restoration, conversion decode,
+and failed/short register transactions closing without modifying registers.
+
+PASS: corrected snapshots stayed identical across 200 physical ADC open/read/
+close cycles, with both volume channels present every cycle. All 47 launcher
+tests passed on the physical instrument (14.262s), including Linux process
+and ALSA tests. Corrected runtime installed with original config preserved.
+PASS: three successive PaulXStretch starts and native Ctrl-Q exits through
+the production launcher returned cleanly to the menu on the physical CM4.
+
+PASS: owner confirmed the physical SHIFT+PLAY+PRESET stock-synth gesture
+from PaulXStretch after the ADC fix. Native app/display and launcher processes
+are gone; ursengine owns the device again. All three original firmware hashes
+still match and the saved boot countdown remains eight seconds.
+
+ACCEPTED LIMITATION: the physical power button is not handled before stock
+starts. Earlier README wording claiming a retained system function was wrong.
+The owner selected return-to-stock shutdown as the initial release workflow:
+choose Original Synth, or hold SHIFT+PLAY+PRESET for 3s from an app, then use
+the stock power button. The return gesture is physically confirmed above.
+Direct launcher shutdown is deferred, rather than a release blocker. Its GPIO,
+LED and halt paths were traced in IDA; implementation and full hardware tests
+will be required if that enhancement is introduced.

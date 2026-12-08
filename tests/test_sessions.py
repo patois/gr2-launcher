@@ -1,0 +1,166 @@
+"""Linux process-level tests: no display, GPIO, services or real app paths."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+
+ROOT=Path(__file__).resolve().parents[1]
+
+
+@unittest.skipUnless(sys.platform.startswith('linux'),'Linux process-group integration')
+class SessionTests(unittest.TestCase):
+    def session(self,case):
+        with tempfile.TemporaryDirectory() as name:
+            root=Path(name)
+            ui='''
+import json, os, socket, sys, time
+from pathlib import Path
+s=socket.socket(fileno=int(sys.argv[-1]))
+if os.environ['TEST_CASE']=='ui-crash':os._exit(7)
+s.sendall(b'{"type":"ready"}\\n')
+if os.environ['TEST_CASE']=='ui-stall':time.sleep(30)
+buffer=b''
+while True:
+ buffer+=s.recv(65536)
+ while b'\\n' in buffer:
+  line,buffer=buffer.split(b'\\n',1)
+  msg=json.loads(line)
+  if msg['type']=='config':
+   with open('countdowns','a') as f:f.write(str(msg['countdown_seconds'])+'\\n')
+  if msg['type']=='apps':
+   choice='stock' if Path('app-started').exists() else 'demo'
+   s.sendall((json.dumps(dict(type='choose',id=choice))+'\\n').encode());sys.exit(0)
+'''
+            (root/'launcher.py').write_text(textwrap.dedent(ui))
+            app='''
+import os, signal, sys, time
+from pathlib import Path
+Path('app-started').touch()
+if os.environ['TEST_CASE']=='shared-volume':
+ assert os.environ.get('GR2_TEST_VOLUME')=='ready'
+ Path('volume-environment').touch()
+if os.environ['TEST_CASE']=='analog':
+ import json,socket
+ s=socket.socket(fileno=int(os.environ['GR2_LAUNCHER_INPUT_FD']))
+ data=b''
+ while b'\\n' not in data:data+=s.recv(65536)
+ msg=json.loads(data.split(b'\\n')[0])
+ assert msg['type']=='analog' and msg['values']
+ Path('analog-received').touch()
+if os.environ['TEST_CASE'] in ('recovery','recover-menu'):
+ signal.signal(signal.SIGTERM,signal.SIG_IGN)
+ while True:time.sleep(.1)
+if os.environ['TEST_CASE']=='orphan':
+ pid=os.fork()
+ if pid==0:
+  signal.signal(signal.SIGTERM,signal.SIG_IGN)
+  Path('orphan-pid').write_text(str(os.getpid()))
+  while True:time.sleep(.1)
+ time.sleep(.1)
+if os.environ['TEST_CASE']=='app-failure':sys.exit(9)
+time.sleep(.1)
+'''
+            (root/'app.py').write_text(textwrap.dedent(app))
+            harness='''
+import json, os, sys, time
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0,sys.argv[1])
+from gr2launcher.discovery import App, DEFAULTS
+from gr2launcher import supervisor as s
+root=Path.cwd()
+class Reader:
+ def __init__(self,*args):self.created=time.monotonic()
+ def read(self):
+  held=os.environ['TEST_CASE'] in ('recovery','recover-menu') and (root/'app-started').exists()
+  return ((1<<64)-1) ^ ((22 if os.environ['TEST_CASE']=='recovery' else 6) if held else 0)
+ def close(self):(root/'reader-closed').touch()
+class Bridge:
+ def __init__(self,*args):pass
+ def event(self,*args):pass
+ def tick(self,*args):pass
+ def close(self):(root/'bridge-closed').touch()
+class Touch:
+ def __init__(self,*args):pass
+ def poll(self):return []
+ def close(self):pass
+class ADC:
+ def __init__(self):self.channel=0
+ def read(self):
+  self.channel=(self.channel+1)%5
+  return self.channel,12345
+ def close(self):(root/'adc-closed').touch()
+class Volume:
+ def __init__(self,*args):(root/'volume-primed').touch()
+ def environment(self,env):return dict(env,GR2_TEST_VOLUME='ready')
+ def sample(self,*args):pass
+ def tick(self,*args):pass
+ def close(self):(root/'volume-closed').touch()
+app=App('demo','Demo','','Test',root,[sys.executable,str(root/'app.py')],{},root)
+if os.environ['TEST_CASE']=='analog':app.input_events=app.input_analog=True
+if os.environ['TEST_CASE']=='shared-volume':app.volume='alsa'
+config=dict(DEFAULTS,platform='hardware',countdown_seconds=8,recovery_seconds=1)
+r,w=os.pipe()
+os.environ.update(GR2_BOOT_STATUS_FD=str(w),GR2_BOOT_PROTOCOL='1')
+with patch.object(s,'Reader',Reader),patch.object(s,'Bridge',Bridge),patch.object(s,'Touch',Touch),patch.object(s,'PanelADC',ADC),patch.object(s,'SessionVolume',Volume),\
+     patch.object(s,'storage_roots',lambda _:[]),patch.object(s,'discover',lambda _ :([app],[])),\
+     patch.object(s.subprocess,'run',lambda *a,**k:None):
+ try:result=s.run(config,root)
+ except RuntimeError as error:result=str(error)
+print(json.dumps({'result':result,'reader_closed':(root/'reader-closed').exists(),
+                 'bridge_closed':(root/'bridge-closed').exists(),
+                 'adc_closed':(root/'adc-closed').exists(),
+                 'analog_received':(root/'analog-received').exists(),
+                 'volume_closed':(root/'volume-closed').exists(),
+                 'volume_environment':(root/'volume-environment').exists(),
+                 'countdowns':(root/'countdowns').read_text().splitlines() if (root/'countdowns').exists() else [],
+                 'protocol':os.read(r,65536).decode().splitlines(),
+                 'leftovers':s.session_members()}))
+'''
+            env=dict(os.environ,TEST_CASE=case)
+            result=subprocess.run([sys.executable,'-c',textwrap.dedent(harness),str(ROOT)],
+                                  cwd=root,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+                                  text=True,timeout=12,start_new_session=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+            state=json.loads(result.stdout.splitlines()[-1])
+            self.assertTrue(state['reader_closed'],state)
+            # Orphans can be dead zombies awaiting init, but cannot remain live.
+            for pid in state['leftovers']:
+                path=Path('/proc')/str(pid)/'stat'
+                if path.exists():self.assertEqual(path.read_text().rsplit(')',1)[1].split()[0],'Z')
+            return state
+
+    def test_shared_volume_is_available_before_app_and_restored(self):
+        state=self.session('shared-volume')
+        self.assertEqual(state['result'],0)
+        self.assertTrue(state['volume_environment']);self.assertTrue(state['volume_closed'])
+        self.assertTrue(state['adc_closed'])
+
+    def test_native_analog_feed_and_restore(self):
+        state=self.session('analog')
+        self.assertEqual(state['result'],0)
+        self.assertTrue(state['analog_received']);self.assertTrue(state['adc_closed'])
+        self.assertEqual(state['countdowns'],['8','0'])
+
+    def test_normal_app_exit(self):
+        state=self.session('normal');self.assertEqual(state['result'],0);self.assertTrue(state['bridge_closed'])
+        self.assertEqual(state['countdowns'],['8','0']);self.assertEqual(state['protocol'].count('READY'),1)
+    def test_nonzero_app_exit(self):
+        state=self.session('app-failure');self.assertEqual(state['result'],0)
+        self.assertEqual(state['countdowns'],['8'])
+    def test_term_resistant_app_recovery(self):
+        state=self.session('recovery');self.assertEqual(state['result'],0)
+        self.assertEqual(state['countdowns'],['8'])
+    def test_term_resistant_app_returns_to_menu(self):
+        state=self.session('recover-menu');self.assertEqual(state['result'],0)
+        self.assertEqual(state['countdowns'],['8','0'])
+    def test_orphan_process_is_killed(self):self.assertEqual(self.session('orphan')['result'],0)
+    def test_menu_crash_releases_hardware(self):self.assertIsInstance(self.session('ui-crash')['result'],str)
+    def test_menu_stall_releases_hardware(self):self.assertIn('responding',self.session('ui-stall')['result'])
+
+
+if __name__=='__main__':unittest.main()

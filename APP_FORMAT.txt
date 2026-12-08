@@ -1,0 +1,118 @@
+Application discovery
+=====================
+
+The menu rescans every 2 seconds. It reads immediate subdirectories of:
+  /media/internal/apps/
+  <mounted USB drive under /media>/apps/
+
+USB detection uses kernel USB ancestry, not a /dev/sd name guess. Internal
+storage must actually be mounted. USB wins over internal for the same app id;
+among multiple USB copies, the first mount path in lexical order wins.
+Only mounts visible in the launcher service's mount namespace can be seen.
+extra_app_roots in config.json permits additional absolute roots explicitly.
+The separate boot hook selects the launcher installation USB-first. App
+discovery searches both storage types regardless of where the launcher lives.
+
+Example: /media/internal/apps/my-app/gr2-app.json
+
+{
+  "id": "my-app",
+  "name": "My application",
+  "description": "A short description",
+  "command": ["/bin/bash", "start.sh"],
+  "cwd": ".",
+  "env": {},
+  "controls": "keyboard",
+  "kind": "app",
+  "boot_compatible": true
+}
+
+command is an argv list, with no shell evaluation. To run a shell script,
+invoke /bin/bash explicitly. An ELF can be command[0] directly. A relative
+executable must stay inside the app directory and have executable permission.
+Absolute executable paths are allowed, for example /usr/bin/python3.
+The default working directory is the app directory. Paths are not expanded
+as shell expressions: no tilde, variables or implicit PATH executable lookup.
+App names/ids and commands are bounded. Invalid entries are skipped and logged.
+Manifest discovery does not execute programs. Installing an app grants that
+app root execution through the boot session: install only code you trust.
+
+boot_compatible declares that the command stays in the foreground, does not
+stop/restart rs.service, does not start detached systemd services or new
+sessions/process groups, and does not open the physical panel SPI/GPIO.
+The supervisor owns those resources and maps input into virtual devices.
+An application that escapes the process group cannot be reliably recovered
+by this launcher. Existing wrappers that manage rs.service are unsuitable.
+
+controls:
+  keyboard: OP -> arrows; OP push / PLAY -> Enter; PRESET -> Escape;
+            PEQ/MAC -> Up/Down; EFX/MOD -> Left/Right; MIX -> Space;
+            ENV -> Tab; WIN -> Backspace; SETTINGS -> F5; FIL -> F7.
+  mouse:    OP -> mouse X; TOP1 -> mouse Y; TOP2 -> wheel;
+            OP push / REC -> left/right click; SETTINGS -> Ctrl+F5;
+            FIL -> Ctrl+F7. Other mappings remain as above.
+  none:     no virtual devices, but recovery gesture still works.
+
+PLAY/PRESET normal actions occur on release to reserve the recovery chord.
+Hold PLAY + PRESET together for recovery_seconds (default 3) to terminate the
+app tree and return to the launcher. Add SHIFT to that held combination to
+return directly to the stock synth instead. Changing the destination restarts
+the hold timer. These gestures do not run inside ursengine. A normal app Quit (exit code zero)
+returns to the launcher, without the boot countdown. A nonzero exit goes to
+the synth. Apps must not use a special exit code to reboot or halt the unit.
+Games/apps must support Linux ARM64 and the installed graphics/audio APIs.
+Arbitrary ROM files are not treated as executable application entries.
+
+ScummVM integration
+---------------------
+The launcher never enumerates ScummVM subdirectories, ROMs or game targets,
+and never reads scummvm.ini. It reads only immediate apps/*/gr2-app.json
+manifests. ScummVM is one app; choose games inside ScummVM itself.
+
+Generate a compatible manifest once, on the GR-2:
+  python3 /media/internal/gr2-launcher/integrations/scummvm_manifest.py \
+    /media/internal/apps/scummvm
+Review the printed JSON, then save it as apps/scummvm/gr2-app.json.
+The helper reads only data-dir and checks current/bin/scummvm exists.
+It invokes ScummVM directly, bypassing wrappers which manage rs.service or
+claim the physical panel. It does not modify existing ScummVM files.
+
+Optional native input API
+--------------------------
+input_events: true in a manifest supplies GR2_LAUNCHER_INPUT_FD, an inherited
+socket with newline-delimited JSON. Panel messages are
+  {"type":"panel","event":["button","PLAY",true]}
+  {"type":"panel","event":["turn","OP",1]}
+Touch messages are {"type":"touch","event":["down",512,300]} (also move/up/cancel).
+This is independent of the boot watchdog pipe and optional for applications.
+The supervisor reads physical touch exclusively and forwards virtual mouse
+input to keyboard/mouse apps; controls none receives no virtual devices.
+Recovery still works independently. ADC/fader diagnostics are in Tools.
+
+input_analog: true (requires input_events: true) additionally requests
+{"type":"analog","values":{"2":12345,"3":45678,"4":60000}} messages.
+Keys are ADC channel numbers, values 0..65535: 2=fader, 3=Phones, 4=Master.
+The launcher owns the ADC and restores its registers before the next menu/app.
+The app must not open SPI/GPIO/ADC. App-specific volume/mapping remains in
+the app's adapter. controls none avoids duplicate virtual devices when an
+app translates this feed to its own gamepad, as GrainBrick does.
+
+Shared volume profiles
+-----------------------
+volume: "alsa" is the default for ordinary apps. The supervisor owns ADC,
+Phones hardware control and an app-local ALSA softvol Master stage. SDL/ALSA
+apps must use the default PCM to pass through that gain stage; direct hw:
+output or another audio server can bypass it. Both knob positions are sampled
+before playback, then updated with the vendor cubic curve and a noise guard.
+The private ALSA config and software control are removed/restored on exit.
+No global ALSA config or vendor engine setting is changed.
+
+volume: "native" requires input_analog. The supervisor owns Phones but does
+not add ALSA Master attenuation: the app applies Master to its own DSP output.
+GR2_LAUNCHER_PHONES_OWNER=supervisor tells the adapter not to open another
+Phones mixer. GrainBrick uses this mode, preserving its existing DSP gain.
+
+volume: "app" leaves volume to the app (the compatibility default for old
+input_analog manifests). volume: "none" disables shared volume for an app.
+Explicit profiles are recommended. The stock synth retains its own controls;
+the launcher volume service exists only for supervised custom apps.
