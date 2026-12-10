@@ -10,6 +10,7 @@ import time
 
 from .bridge import Bridge
 from .discovery import discover, storage_roots
+from .favourites import Favourites
 from .hardware import Decoder, Reader, PanelADC
 from .touch import Touch
 from .volume import SessionVolume
@@ -111,6 +112,7 @@ def run(config,root):
         # Stop only a competing splash display, never our parent synth service.
         subprocess.run(['systemctl','stop','splashscreen.service'],stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=2,check=False)
+        favourites=Favourites(root/'favourites.json')
         first_menu=True;boot_ready=False
         while not stop[0]:
             # Ignore buttons still held across app/menu transitions.
@@ -123,6 +125,7 @@ def run(config,root):
                 children.append(ui)
             finally:b.close()
             channel=Channel(a)
+            channel.send(dict(type='preferences',error=favourites.error))
             channel.send(dict(type='config',countdown_seconds=config['countdown_seconds'] if first_menu else 0,
                               touch_rotation=0))
             started=last_ui=time.monotonic();last_ping=0;last_scan=0
@@ -134,7 +137,7 @@ def run(config,root):
                     discovered,warnings=discover(storage_roots(config))
                     # Bound menu size and IPC independently of removable media contents.
                     discovered=discovered[:512];apps={app.id:app for app in discovered}
-                    public=[app.public() for app in discovered]
+                    public=favourites.catalog(discovered)
                     current=(public,warnings)
                     if current!=previous:
                         channel.send(dict(type='apps',apps=public,warnings=len(warnings)))
@@ -150,6 +153,13 @@ def run(config,root):
                         ready=True
                         print('gr2-launcher: menu ready; '+str(len(apps))+' entries',flush=True)
                     elif kind=='choose':selection=msg.get('id');break
+                    elif kind=='favourite':
+                        identity=msg.get('id')
+                        if isinstance(identity,str) and identity in apps:
+                            favourites.toggle(identity)
+                            channel.send(dict(type='preferences',error=favourites.error))
+                            channel.send(dict(type='apps',apps=favourites.catalog(apps.values()),warnings=len(warnings)))
+                            previous=None
                     elif kind=='tools':
                         tools=bool(msg.get('enabled'))
                         if tools and adc is None and config['platform']=='hardware':adc=PanelADC()

@@ -31,6 +31,16 @@ ScummVM integration, compatible foreground commands and input mappings.
 The menu refreshes every 2 seconds; USB wins for duplicate app ids.
 
 Navigate with OP, select with OP push/PLAY, or touch a card then START.
+Tap the FAV checkbox on any app card to toggle its favourite status without
+launching it. Favourites appear before other apps; each group retains the
+normal app/game and alphabetical order. Original Synth stays above the app
+list. Keyboard F toggles the selected app in desktop preview.
+Preferences are saved atomically in favourites.json beside launch.sh. Preserve
+this file along with config.json when replacing an installation. They use app
+IDs, so a favourite survives USB removal and applies to either copy of the
+same app. Each launcher installation keeps its own favourites. A storage error
+appears at the bottom of the menu; a failed save leaves the checkbox unchanged.
+
 PRESET chooses Original Synth. The 8-second default countdown is cancelled by
 interaction. Set countdown_seconds to 0 to keep the menu open indefinitely.
 Hold PLAY + PRESET for 3 seconds to stop an app and return to the launcher.

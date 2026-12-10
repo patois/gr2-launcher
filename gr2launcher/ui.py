@@ -15,7 +15,8 @@ ORANGE=(246,174,88)
 
 class Menu:
     def __init__(self,apps=(),countdown=0):
-        self.apps=list(apps);self.selected='stock'
+        self.apps=[];self.selected='stock';self.update(apps)
+        self.preference_error=''
         self.deadline=time.monotonic()+countdown if countdown else None
         self.rotation=0;self.warning_count=0
         self.tools=False;self.buttons={};self.turns={};self.analog={};self.last_input=''
@@ -23,7 +24,7 @@ class Menu:
     def interact(self):self.deadline=None
 
     def update(self,apps):
-        self.apps=apps
+        self.apps=sorted(apps,key=lambda app:not app.get('favourite',False))
         if self.selected not in self.ids():self.selected='stock'
 
     def ids(self):return ['stock']+[a['id'] for a in self.apps]+['tools']
@@ -49,6 +50,7 @@ class Menu:
         for app,box in self.cards():
             a,b,w,h=box
             if a<=x<a+w and b<=y<b+h:
+                if x>=a+w-60:return self.favourite(app['id'])
                 if self.selected==app['id']:return self.selected
                 self.selected=app['id'];break
         if self.apps and 465<=y<=500:
@@ -57,6 +59,12 @@ class Menu:
                 page=max(0,self.ids().index(self.selected)-1)//4
                 page=(page+direction)%math.ceil(len(self.apps)/4)
                 self.selected=self.apps[page*4]['id']
+
+    def favourite(self,identity=None):
+        identity=self.selected if identity is None else identity
+        if identity in {app['id'] for app in self.apps}:
+            self.interact()
+            return dict(type='favourite',id=identity)
 
     def cards(self):
         index=0 if self.selected=='tools' else self.ids().index(self.selected)
@@ -86,8 +94,11 @@ class Menu:
             selected=self.selected==app['id']
             sdl.rect(x,y,w,h,(28,55,59) if selected else (25,34,45))
             if selected:sdl.rect(x,y,w,h,CYAN,True)
-            sdl.text(app['name'],x+17,y+17,3,CYAN if selected else (226,233,238),24)
-            sdl.text(app.get('description',''),x+17,y+53,2,MUTED,35)
+            sdl.text(app['name'],x+17,y+17,3,CYAN if selected else (226,233,238),21)
+            sdl.rect(x+w-49,y+12,36,36,CYAN if app.get('favourite') else MUTED,True)
+            if app.get('favourite'):sdl.text('X',x+w-40,y+20,3,CYAN)
+            sdl.text('FAV',x+w-48,y+57,2,MUTED)
+            sdl.text(app.get('description',''),x+17,y+53,2,MUTED,31)
             sdl.text(app['source']+' / '+app.get('kind','app'),x+17,y+78,1,MUTED,65)
         if not self.apps:
             sdl.text('NO APPLICATIONS FOUND',54,260,3)
@@ -103,7 +114,8 @@ class Menu:
         sdl.text('HOLD PLAY+PRESET: MENU   ADD SHIFT: SYNTH',32,558,2,MUTED)
         sdl.rect(806,518,186,56,CYAN)
         sdl.text('START >',834,538,3,(14,20,28))
-        if self.warning_count:sdl.text(str(self.warning_count)+' APP WARNINGS IN LOG',32,590,1,ORANGE)
+        if self.preference_error:sdl.text(self.preference_error,32,590,1,ORANGE)
+        elif self.warning_count:sdl.text(str(self.warning_count)+' APP WARNINGS IN LOG',32,590,1,ORANGE)
 
     def panel(self,event):
         kind,name,value=event
@@ -154,6 +166,13 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
     def send(message):
         if connection:connection.sendall(json.dumps(message).encode()+b'\n')
     def choose(identity):
+        if isinstance(identity,dict):
+            if connection:send(identity)
+            else:
+                for app in menu.apps:
+                    if app['id']==identity['id']:app['favourite']=not app.get('favourite',False)
+                menu.update(menu.apps)
+            return None
         if identity in ('tools','back'):
             menu.tools=identity=='tools';menu.interact()
             send({'type':'tools','enabled':menu.tools})
@@ -173,6 +192,7 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                     kind=msg['type'];dirty=True
                     if kind=='shutdown':return 0
                     if kind=='apps':menu.update(msg['apps']);menu.warning_count=msg.get('warnings',0)
+                    elif kind=='preferences':menu.preference_error=msg['error']
                     elif kind=='config':
                         menu.rotation=msg['touch_rotation']
                         menu.deadline=now+msg['countdown_seconds'] if msg['countdown_seconds'] else None
@@ -203,6 +223,9 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                         elif key in (1073741906,1073741904) and not menu.tools:menu.move(-1)
                         elif key in (13,32) and not demo and not menu.tools:
                             if choose(menu.selected) is not None:return 0
+                        elif key==ord('f') and not demo and not menu.tools:
+                            action=menu.favourite()
+                            if action:choose(action)
                         elif key==ord('t') and not demo:choose('tools')
                         elif key==27:
                             if choose('back' if menu.tools else 'stock') is not None:return 0
