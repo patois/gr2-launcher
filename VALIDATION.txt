@@ -142,3 +142,31 @@ the stock power button. The return gesture is physically confirmed above.
 Direct launcher shutdown is deferred, rather than a release blocker. Its GPIO,
 LED and halt paths were traced in IDA; implementation and full hardware tests
 will be required if that enhancement is introduced.
+
+2026-12-11 favourites deployment and instrument checks:
+-------------------------------------------------------
+Installed the per-app FAV checkboxes and preference handling on the physical
+GR-2 (CM4 Rev 1.1, Linux ARM64, Python 3.11). A complete copy of the previous
+launcher installation was retained before changing the three runtime modules.
+The existing configuration was restored byte-for-byte after starting the test
+menu without a countdown. Installed payload hashes were updated and verified.
+The three firmware-file checksums recorded above remain unchanged.
+
+PASS: all 57 automated tests ran on the instrument in 14.357 seconds, with no
+skips. These include isolated process tests with hardware test doubles; they
+do not demonstrate physical button or touchscreen operation.
+PASS: production service restarted, opened the real touchscreen and reported
+menu readiness with 13 discovered app entries. The boot hook acknowledged
+readiness and the service remained active.
+PASS: a separate SDL dummy-driver UI process on the instrument received taps
+through its normal IPC path. A second-page checkbox emitted a favourite
+request without launching the app. A temporary preferences file was saved
+and reloaded, and a fresh UI process launched that favourite from the first
+card. This used synthetic app entries and did not alter installed app data.
+PASS: automated preference tests cover atomic save failure, malformed input,
+USB removal/reappearance by app ID, ordering, selection and pagination.
+
+Pending owner confirmation: physical FAV checkbox taps, visible reordering,
+and favourites persistence after a service restart or power cycle. Automated
+preference reload is not a physical power-cycle test. The updated production
+menu was left running for this check.
