@@ -209,3 +209,30 @@ SDL dummy-driver colour-bar, grid and touch previews were rendered and viewed.
 All pixels in snapshots of the five solid fields matched their intended RGB
 values. Solid fields clear the entire render target, including letterboxing.
 Physical display and touchscreen acceptance of this revision remain pending.
+
+2026-12-11 Arrange and Screen Test installed on the instrument:
+-------------------------------------------------------------
+The physical GR-2 (CM4 Rev 1.1, Linux ARM64) became reachable again. All 76
+tests passed there in 21.053 seconds, without skips. This includes the new
+supervisor preference/order protocol test, real SDL dummy-driver Arrange
+interaction and Screen Test navigation checks. Process tests continue to use
+hardware test doubles and are not physical gesture acceptance.
+
+Backed up the installed launcher before updating five runtime modules and
+the README. Existing config.json and favourites.json were preserved exactly.
+All installed payload hashes verified after updating SHA256SUMS.json. The
+three firmware-file hashes recorded above remained unchanged.
+
+With the production service stopped, a separate display check rendered all
+nine Screen Test patterns using the actual KMSDRM output (1024 x 600). Every
+pixel read from each of the five solid render targets matched the intended
+RGB values. The touch pattern used generated points for this rendering check;
+it does not establish physical touchscreen alignment or panel condition.
+The display check closed normally before the production service restarted.
+
+The boot hook acknowledged readiness and the updated production menu reported
+13 app entries. The test session started without a countdown; the saved
+configuration was then restored byte-for-byte. The menu was left available
+for owner checks of star taps, dragging between pages, physical Screen Test
+navigation and touch alignment. These manual checks and power-cycle
+persistence remain pending owner confirmation.
