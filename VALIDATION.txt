@@ -306,3 +306,31 @@ The browser and confirmation layouts were rendered with SDL's dummy driver and
 visually inspected at 1024x600. These checks do not establish physical-device
 operation or actual USB unmount behavior on the instrument. No new physical
 hardware validation was performed for this feature.
+
+2026-12-11 File manager checks on the physical instrument:
+-------------------------------------------------------
+PASS: all 106 tests in the current runtime worktree passed on the physical
+GR-2's ARM64 Linux/Python environment without skips (19.770 seconds). This
+includes the Linux process-group and ALSA checks. Automated device/input
+fixtures remain synthetic; this result alone is not physical gesture testing.
+
+Backed up the installed launcher, updated five runtime modules and the README,
+and verified all installed payload hashes. Existing multitouch support was
+retained. The actual KMSDRM display rendered the live internal-storage app
+browser and uninstall confirmation at 1024x600; readback images were inspected.
+Programmatically supplied UI coordinates exercised confirmation and cancellation.
+Cancellation retained a disposable app and its saved data. A confirmed worker
+uninstall removed only that disposable directory from real internal storage;
+the 13 original app directories remained. Missing-destination feedback and
+backend refusal to eject internal storage were also checked on the instrument.
+
+The production service restarted successfully. The boot hook acknowledged
+readiness and the menu reported 13 entries. Original config.json and
+favourites.json were retained byte-for-byte, and runrs, ursengine and the boot
+hook retained their baseline hashes. The menu was left running with no active
+countdown; the original countdown setting was restored on disk.
+
+No USB drive was present. At the owner's request, checks continued without one.
+Actual USB-to-internal/internal-to-USB transfers and real USB busy/unmount/eject
+behavior remain unverified. Physical finger/panel interaction with the new file
+browser and power-cycle persistence also remain unverified by these checks.
