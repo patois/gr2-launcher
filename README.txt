@@ -97,10 +97,24 @@ competing splashscreen.service before opening the display. Overlay mount setting
 Shared volume updates and restores the Phones mixer per app session. For
 ordinary ALSA-default apps, Master uses an app-local softvol stage. Native
 DSP apps can retain their own Master gain without double attenuation.
-The separate Tools screen shows all panel buttons, all 14 encoders and five
-ADC channels (including fader, Phones and Master). The ADC is opened only
-while Tools is visible or an app requests input_analog. Changed registers
-are restored before leaving that diagnostic/app session.
+Tools opens an overview with three large touch buttons: Input Check, Screen
+Check and App File Manager. Turn OP to select and press OP or PLAY to open.
+Each tool has a < Tools button; < Apps returns from the overview. Input Check
+keeps panel buttons and encoders diagnostic, including PRESET and OP.
+Input Check shows all panel buttons, all 14 encoders and five ADC channels
+(including fader, Phones and Master). The ADC is opened only while Tools is
+visible or an app requests input_analog. Changed registers are restored before
+leaving that diagnostic/app session.
+
+The overview's system panel refreshes once per second while visible. CPU is
+aggregate busy time across all cores over the sampling interval (I/O wait is
+idle); the first interval displays SAMPLING. RAM used is MemTotal minus
+MemAvailable, so reclaimable cache is counted as available. It also shows
+uptime, kernel version and free space with usage bars for mounted internal
+and USB storage. Multiple USB volumes are combined. Missing statistics show
+unavailable/not mounted rather than substituting another filesystem.
+These read-only statistics use Linux /proc and existing mount discovery;
+no additional runtime dependencies are required.
 Powering down: select Original Synth in the launcher, or hold
 SHIFT + PLAY + PRESET for three seconds from an app. Once the stock synth
 is running, use its normal power-button shutdown. This is the supported
@@ -134,7 +148,7 @@ build.py, tests/                 Verified bundle and automated checks
 
 Tools opens via its screen button, the final OP menu entry, or keyboard T.
 It is separate from application discovery and does not create an app entry.
-Tap SCREEN TEST in Tools for colour bars, full-screen black/white/red/green/
+Tap SCREEN CHECK in Tools for colour bars, full-screen black/white/red/green/
 blue fields, grayscale steps, a grid/border pattern and a multitouch view with
 a numbered marker, colour, coordinates and trail for each finger. The view
 shows the current contact count, reported capacity and peak count; the

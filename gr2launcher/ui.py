@@ -8,11 +8,15 @@ import time
 from .graphics import SDL
 from .screen_test import ScreenTest
 from .file_browser import FileBrowser
+from .system_info import SystemInfo, size
 from .hardware import BUTTON_BITS, ENCODER_BITS
 
 CYAN=(71,210,197)
 MUTED=(143,160,174)
 ORANGE=(246,174,88)
+TOOLS=(('INPUT CHECK','Buttons, encoders and faders','input-open'),
+       ('SCREEN CHECK','Display patterns and touch','screen-test'),
+       ('APP FILE MANAGER','Browse and manage app files','files-open'))
 
 
 class Menu:
@@ -23,6 +27,7 @@ class Menu:
         self.contact_start=None;self.star_contact=None;self.edge=None;self.edge_at=0
         self.deadline=time.monotonic()+countdown if countdown else None
         self.rotation=0;self.warning_count=0
+        self.input_check=False;self.tool_index=0;self.op_sign=-1;self.system=SystemInfo()
         self.files=None;self.tools=False;self.screen=None;self.contact_capacity=1;self.buttons={};self.turns={};self.analog={};self.last_input=''
 
     def interact(self):self.deadline=None
@@ -56,10 +61,14 @@ class Menu:
         if self.tools:
             if self.files:return self.files.tap(x,y)
             if self.screen:return self.screen.tap(x,y)
-            if 32<=x<=490 and 518<=y<=558:return dict(type='files-open')
-            if 510<=x<=786 and 20<=y<=90:return dict(type='screen-test',enabled=True)
+            if self.input_check:
+                if 806<=x<=992 and 20<=y<=90:return dict(type='input-close')
+                self.last_input='TOUCH '+str(x)+', '+str(y)
+                return None
             if 806<=x<=992 and 20<=y<=90:return 'back'
-            self.last_input='TOUCH '+str(x)+', '+str(y)
+            for i in range(len(TOOLS)):
+                if 32<=x<608 and 110+i*130<=y<228+i*130:
+                    self.tool_index=i;return self.open_tool()
             return None
         if 806<=x<=992 and 20<=y<=90:return 'tools'
         if 610<=x<790 and 518<=y<=574:
@@ -217,11 +226,27 @@ class Menu:
         if self.preference_error:sdl.text(self.preference_error,32,590,1,ORANGE)
         elif self.warning_count:sdl.text(str(self.warning_count)+' APP WARNINGS IN LOG',32,590,1,ORANGE)
 
+    def open_tool(self):
+        action=dict(type=TOOLS[self.tool_index][2])
+        if action['type']=='screen-test':action['enabled']=True
+        return action
+
+    def tool_move(self,delta):
+        self.interact();self.tool_index=(self.tool_index+delta)%len(TOOLS)
+
     def panel(self,event):
         kind,name,value=event
         self.last_input=str(name)+' '+str(value)
         if self.files:return self.files.panel(event)
+        if not self.tools:return None
+        self.interact()
+        if not self.screen and not self.input_check:
+            if kind=='turn' and name=='OP':self.tool_move(value*self.op_sign)
+            elif kind=='button' and not value:
+                if name in ('PLAY','OP_PUSH'):return self.open_tool()
+                if name=='PRESET':return 'back'
         if self.screen:
+            if kind=='button' and name=='PRESET' and not value:return dict(type='screen-test',enabled=False)
             if kind=='turn' and name=='OP':self.screen.step(value)
             elif kind=='button' and name in ('PLAY','OP_PUSH') and not value:self.screen.step()
         if kind=='button':self.buttons[name]=value
@@ -230,9 +255,9 @@ class Menu:
     def draw_tools(self,sdl):
         if self.files:return self.files.draw(sdl)
         if self.screen:return self.screen.draw(sdl)
+        if not self.input_check:return self.draw_overview(sdl)
         sdl.clear();sdl.text('INPUT CHECK',32,32,4,CYAN)
-        sdl.rect(510,24,276,55,(25,34,45));sdl.text('SCREEN TEST',540,44,3,CYAN)
-        sdl.rect(806,24,186,55,(25,34,45));sdl.text('< APPS',830,42,3,CYAN)
+        sdl.rect(806,24,186,55,(25,34,45));sdl.text('< TOOLS',824,42,3,CYAN)
         sdl.text('BUTTONS',32,100,2,MUTED)
         for i,name in enumerate(BUTTON_BITS):
             x=32+(i%7)*139;y=130+(i//7)*53
@@ -251,8 +276,54 @@ class Menu:
             sdl.rect(x,449,175,15,(25,34,45))
             if raw is not None:sdl.rect(x,449,round(175*raw/65535),15,CYAN)
             sdl.text(str(raw) if raw is not None else 'WAITING',x,480,2)
-        sdl.rect(32,518,458,40,(25,34,45));sdl.text('APP FILE MANAGER',48,531,2,CYAN)
-        sdl.text(self.last_input,510,529,2,ORANGE,36)
+        sdl.text(self.last_input,32,529,2,ORANGE,70)
+        sdl.text('PLAY+PRESET: APPS   SHIFT+PLAY+PRESET: ORIGINAL SYNTH',32,568,2,MUTED)
+
+
+    def draw_overview(self,sdl):
+        sdl.clear();sdl.text('TOOLS',32,32,5,CYAN)
+        sdl.text('CHECK YOUR INSTRUMENT / MANAGE YOUR APPS',32,78,2,MUTED)
+        sdl.rect(806,24,186,55,(25,34,45));sdl.text('< APPS',830,42,3,CYAN)
+        for i,(title,description,_) in enumerate(TOOLS):
+            y=110+i*130;selected=i==self.tool_index
+            sdl.rect(32,y,576,118,(28,55,59) if selected else (25,34,45))
+            if selected:
+                sdl.rect(32,y,576,118,CYAN,True);sdl.rect(32,y,5,118,CYAN)
+            sdl.text('0'+str(i+1),52,y+18,2,CYAN if selected else MUTED)
+            sdl.text(title,94,y+24,3,CYAN if selected else (226,233,238))
+            sdl.text(description,94,y+72,2,MUTED)
+            sdl.text('>',568,y+45,3,CYAN)
+        sdl.rect(632,110,360,378,(25,34,45))
+        sdl.text('SYSTEM',652,128,3,CYAN)
+        info=self.system.values
+        cpu=info.get('cpu');ram=info.get('ram')
+        def bar(y,fraction):
+            sdl.rect(652,y,320,7,(51,65,78))
+            if fraction is not None:sdl.rect(652,y,round(320*max(0,min(1,fraction))),7,CYAN)
+        sdl.text('CPU',652,166,2,MUTED)
+        sdl.text(f'{cpu:.0f}% BUSY' if cpu is not None else 'SAMPLING',760,166,2,CYAN)
+        bar(190,None if cpu is None else cpu/100)
+        sdl.text('RAM',652,210,2,MUTED)
+        sdl.text(f'{ram[0]/ram[1]*100:.0f}% USED' if ram else 'UNAVAILABLE',760,210,2,CYAN)
+        sdl.text(size(ram[0])+' / '+size(ram[1]) if ram else '--',652,233,2,MUTED)
+        bar(257,None if ram is None else ram[0]/ram[1])
+        uptime=info.get('uptime')
+        clock=(str(uptime//3600)+'H '+str(uptime//60%60)+'M') if uptime is not None else '--'
+        sdl.text('UPTIME  '+clock,652,281,2,MUTED)
+        sdl.text('KERNEL  '+info.get('kernel','--'),652,307,2,MUTED,26)
+        sdl.rect(652,333,320,1,(51,65,78));sdl.text('STORAGE',652,349,2,CYAN)
+        volumes=info.get('storage',[])
+        for i,label in enumerate(('Internal','USB')):
+            entries=[(free,total) for source,free,total in volumes if source==label]
+            y=378+i*49
+            if entries:
+                free=sum(v[0] for v in entries);total=sum(v[1] for v in entries)
+                text=label.upper()+'  '+size(free)+' FREE'
+                bar(y+25,1-free/total)
+            else:text=label.upper()+'  NOT MOUNTED'
+            sdl.text(text,652,y,2,MUTED)
+        sdl.rect(32,509,960,1,(51,65,78))
+        sdl.text('OP: SELECT   PUSH / PLAY: OPEN',32,532,2)
         sdl.text('PLAY+PRESET: APPS   SHIFT+PLAY+PRESET: ORIGINAL SYNTH',32,568,2,MUTED)
 
 
@@ -281,6 +352,8 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
             elif action=='commit':menu.toggle_arrange()
             return None
         if isinstance(identity,dict):
+            if identity['type'] in ('input-open','input-close'):
+                menu.input_check=identity['type']=='input-open';menu.interact();menu.cancel_drag();return None
             if identity['type']=='files-open':
                 menu.files=FileBrowser();menu.interact()
                 send(dict(type='files',action='list'));return None
@@ -310,7 +383,7 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
         if identity in ('tools','back'):
             if menu.files and menu.files.busy:return None
             menu.files=None
-            menu.tools=identity=='tools';menu.screen=None;menu.interact();menu.cancel_drag();menu.arrange=False
+            menu.tools=identity=='tools';menu.screen=None;menu.input_check=False;menu.interact();menu.cancel_drag();menu.arrange=False
             send({'type':'tools','enabled':menu.tools})
             return None
         if menu.arrange or (menu.files and menu.files.busy):return None
@@ -336,6 +409,7 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                         if menu.arrange and not msg['enabled']:menu.toggle_arrange()
                     elif kind=='config':
                         menu.rotation=msg['touch_rotation']
+                        menu.op_sign=msg.get('op_sign',-1)
                         menu.contact_capacity=msg.get('contact_capacity',1)
                         menu.deadline=now+msg['countdown_seconds'] if msg['countdown_seconds'] else None
                     elif kind=='move' and not menu.tools:menu.move(msg['delta'])
@@ -382,6 +456,10 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                         elif menu.screen and key in (1073741905,1073741903,13,32):menu.screen.step()
                         elif menu.screen and key in (1073741906,1073741904):menu.screen.step(-1)
                         elif menu.screen and key==27:choose(dict(type='screen-test',enabled=False))
+                        elif menu.tools and not menu.screen and not menu.input_check and not menu.files and key in (1073741905,1073741903):menu.tool_move(1)
+                        elif menu.tools and not menu.screen and not menu.input_check and not menu.files and key in (1073741906,1073741904):menu.tool_move(-1)
+                        elif menu.tools and not menu.screen and not menu.input_check and not menu.files and key in (13,32):choose(menu.open_tool())
+                        elif menu.input_check and key==27:choose(dict(type='input-close'))
                         elif key in (1073741905,1073741903) and not menu.tools:menu.move(1)
                         elif key in (1073741906,1073741904) and not menu.tools:menu.move(-1)
                         elif key in (13,32) and not demo and not menu.tools:
@@ -408,6 +486,7 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                     else:
                         result=menu.tap(x,y)
                         if result is not None and choose(result) is not None:return 0
+            if menu.tools and not (menu.input_check or menu.screen or menu.files) and menu.system.sample(now):dirty=True
             if menu.tick(now):dirty=True
             count=math.ceil(menu.deadline-now) if menu.deadline else -1
             if count!=last_count:dirty=True;last_count=count

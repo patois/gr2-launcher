@@ -99,8 +99,8 @@ class ScreenMultitouchTests(unittest.TestCase):
             def __init__(self):super().__init__();self.frames=[];self.stage=0
             def events(self):
                 stage=self.stage;self.stage+=1
-                events={0:[('key',ord('t'),True)],1:[('touch','down',600,50)],
-                        2:[('touch','up',600,50)],3:[('key',1073741904,True)],
+                events={0:[('key',ord('t'),True)],1:[('touch','down',300,300)],
+                        2:[('touch','up',300,300)],3:[('key',1073741904,True)],
                         6:[('key',27,True)],7:[('key',27,True)],8:[('quit',)]}
                 if stage==4:
                     for i in range(5):

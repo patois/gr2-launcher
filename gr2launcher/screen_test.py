@@ -111,7 +111,7 @@ class ScreenTest:
                 sdl.text('X '+str(x)+' / Y '+str(y),330,460,3,CYAN)
             elif self.capacity<=1:sdl.text('TOUCH AND DRAG TO CHECK ALIGNMENT',200,290,3,CYAN)
         sdl.rect(20,18,770,76,(14,20,28))
-        sdl.text('SCREEN TEST / '+PATTERNS[self.index],32,32,3,CYAN)
+        sdl.text('SCREEN CHECK / '+PATTERNS[self.index],32,32,3,CYAN)
         sdl.text('OP: CHANGE   PLAY: NEXT   TOP RIGHT: TOOLS',32,70,2,MUTED)
         sdl.rect(806,24,186,55,(25,34,45));sdl.text('< TOOLS',824,42,3,CYAN)
         sdl.rect(20,510,984,78,(14,20,28))

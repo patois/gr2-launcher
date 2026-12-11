@@ -119,7 +119,7 @@ class FileManagerTests(unittest.TestCase):
 
     def test_tools_browser_requires_confirmation_and_preserves_selection(self):
         menu=Menu(countdown=8);menu.tools=True
-        self.assertEqual(menu.tap(100,535),dict(type='files-open'))
+        self.assertEqual(menu.tap(100,420),dict(type='files-open'))
         menu.files=FileBrowser();menu.files.update(dict(volumes=self.manager.catalog()))
         menu.files.tap(100,120) # USB
         menu.files.index=0
@@ -144,7 +144,7 @@ class FileManagerTests(unittest.TestCase):
             def __init__(self):self.frame=0;self.texts=[]
             def events(self):
                 self.frame+=1
-                events={1:[('key',ord('t'),True)],2:[('tap',100,535)],
+                events={1:[('key',ord('t'),True)],2:[('tap',100,420)],
                         4:[('tap',100,120)],5:[('tap',250,540)],6:[('tap',850,540)],
                         7:[('key',27,True)],10:[('tap',900,50)],11:[('key',27,True)],12:[('quit',)]}
                 if self.frame==3:b.sendall(json.dumps(dict(type='files',volumes=volumes,busy=False)).encode()+b'\n')

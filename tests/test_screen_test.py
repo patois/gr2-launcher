@@ -57,7 +57,7 @@ class ScreenTestTests(unittest.TestCase):
 
     def test_tools_entry_and_panel_controls_do_not_select_an_app(self):
         menu=Menu([dict(id='demo',name='Demo',source='Test')],8);menu.tools=True
-        self.assertEqual(menu.tap(600,50),dict(type='screen-test',enabled=True))
+        self.assertEqual(menu.tap(300,300),dict(type='screen-test',enabled=True))
         self.assertIsNone(menu.deadline)
         menu.screen=ScreenTest()
         menu.panel(('button','PLAY',True));self.assertEqual(menu.screen.index,0)
@@ -81,8 +81,8 @@ class ScreenTestTests(unittest.TestCase):
                 super().__init__();self.frames=[];self.closed=False
                 self.inputs=iter([
                     [('key',ord('t'),True)],
-                    [('touch','down',600,50)],
-                    [('touch','up',600,50)],
+                    [('touch','down',300,300)],
+                    [('touch','up',300,300)],
                     [('key',13,True)],
                     [('key',27,True)],
                     [('key',27,True)],

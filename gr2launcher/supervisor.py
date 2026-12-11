@@ -129,7 +129,7 @@ def run(config,root):
             channel=Channel(a)
             channel.send(dict(type='preferences',error=favourites.error))
             channel.send(dict(type='config',countdown_seconds=config['countdown_seconds'] if first_menu else 0,
-                              touch_rotation=0,contact_capacity=getattr(touch,'capacity',1)))
+                              touch_rotation=0,op_sign=config['op_sign'],contact_capacity=getattr(touch,'capacity',1)))
             started=last_ui=time.monotonic();last_ping=0;last_scan=0
             apps={};previous=None;ready=False;selection=None;tools=False;arrangement=None
             analog={};last_adc=last_analog=0
