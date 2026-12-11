@@ -7,6 +7,7 @@ import socket
 import time
 from .graphics import SDL
 from .screen_test import ScreenTest
+from .file_browser import FileBrowser
 from .hardware import BUTTON_BITS, ENCODER_BITS
 
 CYAN=(71,210,197)
@@ -22,7 +23,7 @@ class Menu:
         self.contact_start=None;self.star_contact=None;self.edge=None;self.edge_at=0
         self.deadline=time.monotonic()+countdown if countdown else None
         self.rotation=0;self.warning_count=0
-        self.tools=False;self.screen=None;self.contact_capacity=1;self.buttons={};self.turns={};self.analog={};self.last_input=''
+        self.files=None;self.tools=False;self.screen=None;self.contact_capacity=1;self.buttons={};self.turns={};self.analog={};self.last_input=''
 
     def interact(self):self.deadline=None
 
@@ -53,7 +54,9 @@ class Menu:
     def tap(self,x,y):
         self.interact();x,y=self.coordinates(x,y)
         if self.tools:
+            if self.files:return self.files.tap(x,y)
             if self.screen:return self.screen.tap(x,y)
+            if 32<=x<=490 and 518<=y<=558:return dict(type='files-open')
             if 510<=x<=786 and 20<=y<=90:return dict(type='screen-test',enabled=True)
             if 806<=x<=992 and 20<=y<=90:return 'back'
             self.last_input='TOUCH '+str(x)+', '+str(y)
@@ -217,6 +220,7 @@ class Menu:
     def panel(self,event):
         kind,name,value=event
         self.last_input=str(name)+' '+str(value)
+        if self.files:return self.files.panel(event)
         if self.screen:
             if kind=='turn' and name=='OP':self.screen.step(value)
             elif kind=='button' and name in ('PLAY','OP_PUSH') and not value:self.screen.step()
@@ -224,6 +228,7 @@ class Menu:
         elif kind=='turn':self.turns[name]=self.turns.get(name,0)+value
 
     def draw_tools(self,sdl):
+        if self.files:return self.files.draw(sdl)
         if self.screen:return self.screen.draw(sdl)
         sdl.clear();sdl.text('INPUT CHECK',32,32,4,CYAN)
         sdl.rect(510,24,276,55,(25,34,45));sdl.text('SCREEN TEST',540,44,3,CYAN)
@@ -246,7 +251,8 @@ class Menu:
             sdl.rect(x,449,175,15,(25,34,45))
             if raw is not None:sdl.rect(x,449,round(175*raw/65535),15,CYAN)
             sdl.text(str(raw) if raw is not None else 'WAITING',x,480,2)
-        sdl.text(self.last_input,32,529,2,ORANGE,75)
+        sdl.rect(32,518,458,40,(25,34,45));sdl.text('APP FILE MANAGER',48,531,2,CYAN)
+        sdl.text(self.last_input,510,529,2,ORANGE,36)
         sdl.text('PLAY+PRESET: APPS   SHIFT+PLAY+PRESET: ORIGINAL SYNTH',32,568,2,MUTED)
 
 
@@ -275,6 +281,11 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
             elif action=='commit':menu.toggle_arrange()
             return None
         if isinstance(identity,dict):
+            if identity['type']=='files-open':
+                menu.files=FileBrowser();menu.interact()
+                send(dict(type='files',action='list'));return None
+            if identity['type']=='files-close':
+                menu.files=None;return None
             if identity['type']=='arrange-cancel':
                 menu.cancel_drag()
                 if connection:send(dict(type='arrange',action='cancel'))
@@ -297,10 +308,12 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                 menu.update(menu.apps)
             return None
         if identity in ('tools','back'):
+            if menu.files and menu.files.busy:return None
+            menu.files=None
             menu.tools=identity=='tools';menu.screen=None;menu.interact();menu.cancel_drag();menu.arrange=False
             send({'type':'tools','enabled':menu.tools})
             return None
-        if menu.arrange:return None
+        if menu.arrange or (menu.files and menu.files.busy):return None
         if connection:send({'type':'choose','id':identity})
         return 0
     try:
@@ -316,6 +329,8 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                     kind=msg['type'];dirty=True
                     if kind=='shutdown':return 0
                     if kind=='apps':menu.update(msg['apps']);menu.warning_count=msg.get('warnings',0)
+                    elif kind=='files':
+                        if menu.files:menu.files.update(msg)
                     elif kind=='preferences':menu.preference_error=msg['error']
                     elif kind=='arrange':
                         if menu.arrange and not msg['enabled']:menu.toggle_arrange()
@@ -327,13 +342,16 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                     elif kind=='activate' and not menu.tools:
                         if choose(menu.selected) is not None:return 0
                     elif kind=='stock':
-                        menu.arrange=False;return choose('stock')
+                        if not (menu.files and menu.files.busy):
+                            menu.arrange=False;return choose('stock')
                     elif kind=='back':choose('back')
                     elif kind=='interact':menu.interact()
                     elif kind=='tap':
                         result=menu.tap(msg['x'],msg['y'])
                         if result is not None and choose(result) is not None:return 0
-                    elif kind=='panel' and menu.tools:menu.panel(msg['event'])
+                    elif kind=='panel' and menu.tools:
+                        action=menu.panel(msg['event'])
+                        if action:choose(action)
                     elif kind=='analog':menu.analog=msg['values']
                     elif kind=='panel' and demo:
                         event,name,value=msg['event']
@@ -350,12 +368,18 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
             for event in sdl.events():
                 dirty=True
                 if event[0]=='quit':
-                    menu.arrange=False;return choose('stock')
+                    if not (menu.files and menu.files.busy):
+                        menu.arrange=False;return choose('stock')
                 if event[0]=='key':
                     _,key,down=event
                     if down:
                         menu.interact();key_note='MAPPED KEY '+str(key)
-                        if menu.screen and key in (1073741905,1073741903,13,32):menu.screen.step()
+                        if menu.files and key==27:
+                            action=menu.files.panel(('button','PRESET',False))
+                            if action:choose(action)
+                        elif menu.files and key in (1073741905,1073741903):menu.files.step(1)
+                        elif menu.files and key in (1073741906,1073741904):menu.files.step(-1)
+                        elif menu.screen and key in (1073741905,1073741903,13,32):menu.screen.step()
                         elif menu.screen and key in (1073741906,1073741904):menu.screen.step(-1)
                         elif menu.screen and key==27:choose(dict(type='screen-test',enabled=False))
                         elif key in (1073741905,1073741903) and not menu.tools:menu.move(1)

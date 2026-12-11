@@ -290,3 +290,19 @@ updated menu was checked with five physical fingers: the owner confirmed
 five coloured markers and TOUCHES 5 / 5. A concurrent read-only query of the
 driver tracking slots independently observed five simultaneous contacts.
 This validates five-finger display/registration on the physical instrument.
+
+App file manager and USB eject (2026-12-11)
+-----------------------------------------
+Host checks cover complete directory installs, uninstalls, moves in both
+storage directions, saved-data preservation, conflict and duplicate-ID refusal,
+copy failures, readback hash mismatch, changed mount identity, contained relative
+links, manifest relocation and refusal of external links/mounted app subtrees.
+USB eject tests simulate normal unmount of all partitions on one device, busy
+failure and refusal to eject the launcher's own volume or internal storage.
+Worker tests check single-operation serialization and completion delivery.
+UI protocol tests drive Tools -> file browser -> confirmation -> completion ->
+Tools -> apps, verifying that an operation does not launch an application.
+The browser and confirmation layouts were rendered with SDL's dummy driver and
+visually inspected at 1024x600. These checks do not establish physical-device
+operation or actual USB unmount behavior on the instrument. No new physical
+hardware validation was performed for this feature.

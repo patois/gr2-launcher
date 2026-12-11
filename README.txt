@@ -172,3 +172,39 @@ It contains no third-party applications, firmware or games. Run python3 build.py
 to generate and verify your own launcher archive locally. The launcher itself
 needs Python 3 and the instrument's existing native graphics/audio interfaces;
 application builds are handled by their separate conversion projects.
+
+App file manager and USB eject
+------------------------------
+Open Tools > APP FILE MANAGER. Tap BROWSE to cycle through mounted internal
+storage and USB volumes. Every app directory is shown, including duplicate
+copies hidden by the launch menu's USB preference. Invalid manifests show an
+error and can be uninstalled. Tap a row to select it; PREV/NEXT or OP scrolls.
+Tap TO to select a destination volume (its full apps path is shown when
+confirming a copy). REFRESH updates the mounted volumes and directory list.
+
+INSTALL copies the selected expanded app directory to the destination apps
+folder; MOVE copies it and then removes the original. Both work between USB
+and internal storage. Copying includes data inside the app folder, checks file
+hashes, flushes writes and validates the copied manifest before publication.
+Existing destination folders and duplicate app IDs are refused. Custom roots
+are available for launching only and are excluded from file management.
+App archives must first be extracted into apps/<folder>/ on a storage volume.
+No app installer or app command is executed by the file manager.
+
+UNINSTALL deletes the selected directory, including saves/settings inside it.
+Each operation requires tapping CONFIRM; CANCEL leaves files alone. Data stored
+outside the app folder is neither moved nor removed. Relative links inside an
+app are preserved; external links and special files cannot be copied. Manifest
+paths into the original folder are relocated, but scripts and application
+configuration must themselves support a different install directory. No generic
+file manager can rewrite hardcoded paths inside arbitrary applications.
+
+EJECT USB flushes writes and uses normal, non-forced unmounts for every mounted
+partition of that USB device. Remove the drive only after the screen says
+"USB unmounted. Safe to remove." Busy filesystems produce an error; close other
+users of the drive and retry. A partial failure may leave some partitions
+unmounted; refresh and retry with a remaining mounted partition. The drive
+hosting the running launcher cannot be ejected: run the launcher from internal
+storage first. Eject does not cut USB power. Operations run in a worker while
+the launcher continues processing its watchdog and input; leaving the browser
+and launching applications are disabled until the operation finishes.

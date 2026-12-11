@@ -151,7 +151,7 @@ def discover(roots):
         try:
             if not root.is_dir():continue
             for directory in sorted(root.iterdir(),key=str)[:512]:
-                if not directory.is_dir() or not within(directory.resolve(),root.resolve()):continue
+                if directory.name.startswith('.') or not directory.is_dir() or not within(directory.resolve(),root.resolve()):continue
                 try:
                     apps = ([read_manifest(directory,source)] if (directory/'gr2-app.json').is_file()
                             else [])

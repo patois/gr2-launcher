@@ -11,6 +11,7 @@ import time
 from .bridge import Bridge
 from .discovery import discover, storage_roots
 from .favourites import Favourites
+from .file_manager import FileManager
 from .hardware import Decoder, Reader, PanelADC
 from .touch import Touch
 from .volume import SessionVolume
@@ -113,6 +114,7 @@ def run(config,root):
         subprocess.run(['systemctl','stop','splashscreen.service'],stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=2,check=False)
         favourites=Favourites(root/'favourites.json')
+        files=FileManager(config,root)
         first_menu=True;boot_ready=False
         while not stop[0]:
             # Ignore buttons still held across app/menu transitions.
@@ -133,6 +135,10 @@ def run(config,root):
             analog={};last_adc=last_analog=0
             while not stop[0]:
                 now=time.monotonic()
+                file_result=files.poll()
+                if file_result is not None:
+                    channel.send(dict(type='files',volumes=files.catalog(),busy=False,status=file_result))
+                    last_scan=0
                 if now-last_scan>=config['scan_seconds']:
                     discovered,warnings=discover(storage_roots(config))
                     # Bound menu size and IPC independently of removable media contents.
@@ -152,7 +158,8 @@ def run(config,root):
                         boot_ready=True
                         ready=True
                         print('gr2-launcher: menu ready; '+str(len(apps))+' entries',flush=True)
-                    elif kind=='choose':selection=msg.get('id');break
+                    elif kind=='choose':
+                        if not files.busy:selection=msg.get('id');break
                     elif kind=='arrange':
                         action=msg.get('action')
                         if action=='begin' and arrangement is None:arrangement=favourites.draft()
@@ -175,6 +182,15 @@ def run(config,root):
                             channel.send(dict(type='preferences',error=preferences.error))
                             channel.send(dict(type='apps',apps=preferences.catalog(apps.values()),warnings=len(warnings)))
                             previous=None
+                    elif kind=='files' and tools:
+                        if msg.get('action')=='list':
+                            channel.send(dict(type='files',volumes=files.catalog(),busy=files.busy))
+                        else:
+                            try:
+                                files.start(msg)
+                                channel.send(dict(type='files',volumes=files.catalog(),busy=True,status='Working...'))
+                            except ValueError as error:
+                                channel.send(dict(type='files',volumes=files.catalog(),busy=files.busy,status=str(error)))
                     elif kind=='tools':
                         if arrangement is not None:
                             arrangement=None;previous=None;last_scan=0
@@ -186,7 +202,7 @@ def run(config,root):
                 for event in decoder.poll(reader.read(),now):
                     kind,name,value=event
                     if kind=='recovery':
-                        if name=='stock':selection='stock'
+                        if name=='stock' and not files.busy:selection='stock'
                         else:channel.send(dict(type='back'))
                     elif tools:channel.send(dict(type='panel',event=event))
                     elif kind=='turn' and name=='OP':channel.send(dict(type='move',delta=value*config['op_sign']))
@@ -283,6 +299,7 @@ def run(config,root):
             first_menu=False
 
     finally:
+        if 'files' in locals():files.executor.shutdown(wait=True)
         try:cleanup_children(children)
         finally:
             try:
