@@ -238,8 +238,8 @@ paths. Mount options are never changed by file operations.
 
 Shared encoder response
 ------------------------
-The supervisor supplies GR2_ENCODER_RESPONSE_PATH to its API 1 response module.
-OB-Xd and JC303 use this module for speed-dependent encoder gain, keeping raw
+The supervisor supplies GR2_ENCODER_RESPONSE_PATH to its API 2 response module.
+OB-Xd, JC303, Surge XT, Vitalium, RaffoSynth, Pianoteq and SunVox use this module for speed-dependent encoder gain, keeping raw
 panel events and discrete controls unchanged. Continuous gain rises from 1x
 to 4x, ramps up over 100 ms, and drops immediately when turning slows. A pause
 over 250 ms, a reversal or SHIFT resets speed history. No motion is queued.
@@ -253,3 +253,26 @@ Ports retain identical bundled copies for standalone source builds and older
 launchers. Update/check them with:
   python3 tools/sync-encoder-response.py /path/to/ob-xd-gr2 /path/to/jc303-gr2
   python3 tools/sync-encoder-response.py --check /path/to/ob-xd-gr2 /path/to/jc303-gr2
+
+Source-only control updates
+----------------------------
+Each synth port includes its complete fallback response source and builds
+independently. No synth imports another synth's files. For Python control-only
+changes, an optional updater retains the installed native engine byte-for-byte:
+  python3 tools/update-synth-controls.py pack /path/to/port /tmp/controls.tar.gz
+On the instrument, close that app and run as root:
+  python3 update-synth-controls.py install controls.tar.gz /media/internal/apps/APP_ID
+The update contains Python sources and checksums, requires a recognized installed
+control revision, verifies the existing release, and atomically selects a new
+release. Native binaries, user data and custom app manifests are retained. The
+previous release remains available for rollback. Full builds continue to use each
+port's own documented source-build workflow; proprietary engines still require
+their official user-supplied distribution. Never distribute installed engines.
+
+API 2 timestamps encoder events in Channel.send before app queues. Adapters
+use those monotonic timestamps for acceleration, so batched frames preserve
+physical cadence. Standalone/older-launcher feeds fall back to a local clock.
+
+The sync tool also copies the complete optional updater into each port's tools/
+update-encoder-response.py. Each port can package and install its control update
+without any other checkout; --check verifies both bundled code copies.

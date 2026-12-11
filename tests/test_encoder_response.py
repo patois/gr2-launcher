@@ -1,5 +1,5 @@
 import unittest
-from gr2launcher.encoder_response import Acceleration, CONTINUOUS_STEP, PITCH_STEP, TIMING_STEP, FINE_SCALE
+from gr2launcher.encoder_response import Acceleration, MidiCCResponse, CONTINUOUS_STEP, PITCH_STEP, TIMING_STEP, FINE_SCALE
 
 class AccelerationTests(unittest.TestCase):
     def setUp(self):
@@ -36,9 +36,63 @@ class AccelerationTests(unittest.TestCase):
         self.step(0)
         self.assertEqual(self.step(0),1)
 
+class TimestampTests(unittest.TestCase):
+    def test_app_batching_preserves_the_source_cadence(self):
+        immediate=Acceleration(lambda:0)
+        batched=Acceleration(lambda:100)
+        timestamps=[i*.02 for i in range(20)]
+        expected=[immediate.gain('TOP3',1,timestamp=t) for t in timestamps]
+        actual=[batched.gain('TOP3',1,timestamp=t) for t in timestamps]
+        self.assertEqual(actual,expected)
+        self.assertEqual(actual[-1],4)
+    def test_invalid_timestamp_uses_the_local_clock(self):
+        a=Acceleration(lambda:0)
+        self.assertEqual(a.gain('TOP3',1,timestamp=float('nan')),1)
+        self.assertEqual(a.history['TOP3'][0],0)
+
 class SensitivityTests(unittest.TestCase):
     def test_precision_profiles_and_shift_travel(self):
         self.assertLess(PITCH_STEP,TIMING_STEP)
         self.assertLess(TIMING_STEP,CONTINUOUS_STEP)
         self.assertAlmostEqual(50*CONTINUOUS_STEP,1.0)
         self.assertAlmostEqual(100*CONTINUOUS_STEP*FINE_SCALE,1.0)
+
+class MidiResponseTests(unittest.TestCase):
+    def setUp(self):
+        self.now=0.;self.response=MidiCCResponse(lambda:self.now)
+    def step(self,delta=1,fine=False):
+        self.now+=.2
+        return self.response.adjust('TOP3',74,delta,fine)
+    def test_normal_and_shift_cover_the_same_normalized_travel(self):
+        self.response.values[74]=0.
+        values=[self.step() for _ in range(50)]
+        self.assertEqual(values[-1],127)
+        self.assertTrue(all(type(v)==int and 0<=v<=127 for v in values))
+        self.response.values[74]=0.
+        self.assertEqual([self.step(fine=True) for _ in range(100)][-1],127)
+    def test_fractional_midi_steps_survive_rounding(self):
+        self.response.values[74]=0.
+        self.assertEqual(self.step(fine=True),1)
+        self.assertEqual(self.step(fine=True),3)
+        self.assertAlmostEqual(self.response.values[74],2.54)
+    def test_clamping_does_not_accumulate_out_of_range_motion(self):
+        for _ in range(100):self.step()
+        self.assertEqual(self.step(-1),124)
+    def test_reset_preserves_position_but_clears_speed(self):
+        self.step();old=self.response.values[74];self.response.reset()
+        self.assertEqual(self.response.values[74],old)
+        self.assertEqual(self.response.acceleration.history,{})
+
+class TimestampTransportTests(unittest.TestCase):
+    def test_source_time_is_attached_before_events_are_queued(self):
+        import json
+        from unittest.mock import patch
+        from gr2launcher.supervisor import Channel
+        class Socket:
+            def setblocking(self,value):pass
+        channel=Channel(Socket())
+        original=dict(type='panel',event=['turn','TOP3',1])
+        with patch('gr2launcher.supervisor.time.monotonic',return_value=42.):
+            channel.send(original)
+        self.assertEqual(json.loads(channel.outgoing)['timestamp'],42.)
+        self.assertNotIn('timestamp',original)

@@ -23,6 +23,8 @@ class Channel:
         self.incoming=b'';self.outgoing=b''
 
     def send(self,message):
+        if message.get('type')=='panel' and message.get('event') and message['event'][0]=='turn' and 'timestamp' not in message:
+            message=dict(message,timestamp=time.monotonic())
         self.outgoing+=json.dumps(message,separators=(',',':')).encode()+b'\n'
         if len(self.outgoing)>1048576:raise RuntimeError('UI output queue exceeded limit')
 

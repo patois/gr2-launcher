@@ -8,12 +8,17 @@ parser.add_argument('ports', nargs='+', type=Path)
 args = parser.parse_args()
 source = (Path(__file__).resolve().parents[1]/'gr2launcher/encoder_response.py').read_bytes()
 for port in args.ports:
-    target = port/'target/encoder_response.py'
-    if not (port/'target/panel.py').is_file():
+    directory = port/'target' if (port/'target').is_dir() else port/'app'
+    target = directory/'encoder_response.py'
+    if not any((directory/name).is_file() for name in ('panel.py','input.py','session.py')):
         parser.error('Not a compatible port: '+str(port))
-    if args.check:
-        if not target.is_file() or target.read_bytes() != source:
-            parser.exit(1, 'Encoder response differs: '+str(target)+'\n')
-    else:
-        target.write_bytes(source)
-    print(str(target))
+    copies = [(source, target),
+              ((Path(__file__).with_name('update-synth-controls.py')).read_bytes(),
+               port/'tools/update-encoder-response.py')]
+    for data, destination in copies:
+        if args.check:
+            if not destination.is_file() or destination.read_bytes() != data:
+                parser.exit(1, 'Encoder response source differs: '+str(destination)+'\n')
+        else:
+            destination.write_bytes(data)
+        print(str(destination))

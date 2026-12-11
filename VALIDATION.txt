@@ -1,3 +1,28 @@
+Timestamped shared response API 2 — 2026-12-11
+===============================================
+137 host checks completed; 13 platform-dependent checks skipped. Tests cover
+continuous gain, normalized sensitivities, fractional MIDI conversion, source
+cadence preserved across batched frames, and atomic source-only updates with
+checksum/revision/path safety, rollback releases and user-data preservation.
+
+Physical GR-2: OB-Xd, JC303, Surge XT, Vitalium, SunVox, Pianoteq and RaffoSynth
+received verified Python-only updates. Installed native binaries/libraries and
+app manifests remained unchanged. All seven loaded their own complete fallback
+when the common module path was absent. MIDI capture, native snapshots/RPC or
+integration-state readback confirmed the appropriate response in each port.
+Source timestamps corrected different acceleration under different UI cadence:
+five fast steps produced approximately 0.18 normalized travel across native
+parameter adapters, with the corresponding bounded 7-bit MIDI travel. Sessions
+returned to the menu and pre-test user data was restored by hash comparison.
+
+Each port exports the complete response code, optional updater and its own
+build/installation sources. There are no runtime dependencies between synth
+apps. GrainBrick's directional navigation bindings are not continuous encoder
+parameter mappings and remain stepped. Earlier accepted OB-Xd scale/feel stays.
+See each port's VALIDATION.txt for measurements and limits.
+
+Earlier validation records
+---------------------------
 Shared encoder response update — 2026-12-11
 ============================================
 123 automated checks completed on the host; 13 platform-dependent checks skipped.

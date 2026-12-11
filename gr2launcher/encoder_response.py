@@ -1,4 +1,4 @@
-"""Shared encoder response, API 1. Canonical source: gr2-launcher.
+"""Shared encoder response, API 2. Canonical source: gr2-launcher.
 
 Copyright (c) 2026 GR-2 launcher contributors
 SPDX-License-Identifier: MIT
@@ -22,7 +22,7 @@ SOFTWARE.
 import math
 import time
 
-API_VERSION = 1
+API_VERSION = 2
 
 # Shared normalized travel per detent; integer/discrete controls stay app-owned.
 CONTINUOUS_STEP = 0.02
@@ -37,13 +37,14 @@ class Acceleration:
         self.clock = clock
         self.history = {}
 
-    def gain(self, name, delta, fine=False):
+    def gain(self, name, delta, fine=False, timestamp=None):
         if fine:
             self.history.pop(name, None)
             return 1.0
         if not delta:
             return 1.0
-        now = self.clock()
+        now = (float(timestamp) if type(timestamp) in (int, float) and math.isfinite(timestamp)
+               else self.clock())
         direction = 1 if delta > 0 else -1
         previous = self.history.get(name)
         rate = 0.0
@@ -60,3 +61,20 @@ class Acceleration:
         self.history[name] = (now, direction, rate)
         t = max(0.0, min(1.0, (rate - 6.0) / 34.0))
         return 1.0 + 3.0 * t * t * (3.0 - 2.0 * t)
+
+
+class MidiCCResponse:
+    """Normalized encoder travel at MIDI's 7-bit resolution, retaining fractions."""
+    def __init__(self, clock=time.monotonic):
+        self.acceleration = Acceleration(clock)
+        self.values = {number: 64.0 for number in range(128)}
+
+    def reset(self):
+        self.acceleration.history.clear()
+
+    def adjust(self, name, controller, delta, fine=False, timestamp=None):
+        gain = self.acceleration.gain(name, delta, fine, timestamp)
+        step = CONTINUOUS_STEP * (FINE_SCALE if fine else 1.0)
+        self.values[controller] = max(0.0, min(127.0,
+            self.values[controller] + delta * step * 127.0 * gain))
+        return round(self.values[controller])
