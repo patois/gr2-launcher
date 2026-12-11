@@ -421,5 +421,8 @@ settings and checks that activation/back buttons retain their behavior.
 All 115 automated tests passed on the physical instrument without skips
 (20.501 seconds). The UI fix was installed with payload hashes verified and
 configuration, favourites and firmware preservation checks passing. The
-supervised file browser was left open for the owner's direction recheck;
-physical confirmation of the correction remains pending.
+supervised file browser was left open for the owner's direction recheck.
+The owner then confirmed on the physical instrument that right turns advance
+and left turns return to the previous item. This confirms file-browser OP
+direction; it does not extend physical acceptance to every other tool gesture
+or establish power-cycle persistence for this update.
