@@ -114,7 +114,7 @@ class SDL:
             self.color(color)
             self.lib.SDL_RenderFillRects(self.renderer,(Rect*len(rectangles))(*rectangles),len(rectangles))
 
-    def clear(self):self.color((14,20,28));self.lib.SDL_RenderClear(self.renderer)
+    def clear(self,color=(14,20,28)):self.color(color);self.lib.SDL_RenderClear(self.renderer)
     def present(self):self.lib.SDL_RenderPresent(self.renderer)
 
     def events(self):

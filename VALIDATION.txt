@@ -191,3 +191,21 @@ Physical validation of this revision is pending: the instrument's SSH
 connection timed out, so this revision was not installed during these checks.
 The earlier favourites-only deployment results above do not validate Arrange
 mode or the revised touch-event forwarding on physical hardware.
+
+2026-12-11 Tools screen test:
+----------------------------
+Added nine manually selected patterns: colour bars; unobstructed full-screen
+black, white, red, green and blue; 16 grayscale steps; a grid with border and
+centre lines; and a live touch crosshair, position and bounded trail.
+Navigation uses touch, OP/PLAY/OP push or desktop arrows/Enter. The top-right
+return area works on every pattern, including solid fields with no overlay.
+Escape returns to Tools before leaving Tools for the app menu.
+
+PASS on the development host: all 65 runnable tests passed; 11 Linux process
+and ALSA tests skipped. New checks cover full solid-field coverage without
+text overlays, pattern navigation, touch cancellation, rotated coordinates,
+panel actions and the UI's Tools -> Screen Test -> Tools -> Apps flow.
+SDL dummy-driver colour-bar, grid and touch previews were rendered and viewed.
+All pixels in snapshots of the five solid fields matched their intended RGB
+values. Solid fields clear the entire render target, including letterboxing.
+Physical display and touchscreen acceptance of this revision remain pending.

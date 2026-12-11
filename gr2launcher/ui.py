@@ -6,6 +6,7 @@ import select
 import socket
 import time
 from .graphics import SDL
+from .screen_test import ScreenTest
 from .hardware import BUTTON_BITS, ENCODER_BITS
 
 CYAN=(71,210,197)
@@ -21,7 +22,7 @@ class Menu:
         self.contact_start=None;self.edge=None;self.edge_at=0
         self.deadline=time.monotonic()+countdown if countdown else None
         self.rotation=0;self.warning_count=0
-        self.tools=False;self.buttons={};self.turns={};self.analog={};self.last_input=''
+        self.tools=False;self.screen=None;self.buttons={};self.turns={};self.analog={};self.last_input=''
 
     def interact(self):self.deadline=None
 
@@ -48,6 +49,8 @@ class Menu:
     def tap(self,x,y):
         self.interact();x,y=self.coordinates(x,y)
         if self.tools:
+            if self.screen:return self.screen.tap(x,y)
+            if 510<=x<=786 and 20<=y<=90:return dict(type='screen-test',enabled=True)
             if 806<=x<=992 and 20<=y<=90:return 'back'
             self.last_input='TOUCH '+str(x)+', '+str(y)
             return None
@@ -105,6 +108,8 @@ class Menu:
 
     def contact(self,kind,x,y,now=None):
         now=time.monotonic() if now is None else now
+        if self.tools and self.screen:
+            self.interact();return self.screen.contact(kind,*self.coordinates(x,y))
         if kind=='cancel':self.cancel_drag();return None
         if kind=='down':
             self.cancel_drag();self.interact();self.contact_start=(x,y)
@@ -195,11 +200,16 @@ class Menu:
     def panel(self,event):
         kind,name,value=event
         self.last_input=str(name)+' '+str(value)
+        if self.screen:
+            if kind=='turn' and name=='OP':self.screen.step(value)
+            elif kind=='button' and name in ('PLAY','OP_PUSH') and not value:self.screen.step()
         if kind=='button':self.buttons[name]=value
         elif kind=='turn':self.turns[name]=self.turns.get(name,0)+value
 
     def draw_tools(self,sdl):
+        if self.screen:return self.screen.draw(sdl)
         sdl.clear();sdl.text('INPUT CHECK',32,32,4,CYAN)
+        sdl.rect(510,24,276,55,(25,34,45));sdl.text('SCREEN TEST',540,44,3,CYAN)
         sdl.rect(806,24,186,55,(25,34,45));sdl.text('< APPS',830,42,3,CYAN)
         sdl.text('BUTTONS',32,100,2,MUTED)
         for i,name in enumerate(BUTTON_BITS):
@@ -243,6 +253,9 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
     def choose(identity):
         if identity=='arrange':menu.toggle_arrange();return None
         if isinstance(identity,dict):
+            if identity['type']=='screen-test':
+                menu.screen=ScreenTest() if identity['enabled'] else None
+                menu.interact();menu.cancel_drag();return None
             if connection:send(identity)
             else:
                 if identity['type']=='favourite':
@@ -256,7 +269,7 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                 menu.update(menu.apps)
             return None
         if identity in ('tools','back'):
-            menu.tools=identity=='tools';menu.interact();menu.cancel_drag();menu.arrange=False
+            menu.tools=identity=='tools';menu.screen=None;menu.interact();menu.cancel_drag();menu.arrange=False
             send({'type':'tools','enabled':menu.tools})
             return None
         if menu.arrange:return None
@@ -307,7 +320,10 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                     _,key,down=event
                     if down:
                         menu.interact();key_note='MAPPED KEY '+str(key)
-                        if key in (1073741905,1073741903) and not menu.tools:menu.move(1)
+                        if menu.screen and key in (1073741905,1073741903,13,32):menu.screen.step()
+                        elif menu.screen and key in (1073741906,1073741904):menu.screen.step(-1)
+                        elif menu.screen and key==27:choose(dict(type='screen-test',enabled=False))
+                        elif key in (1073741905,1073741903) and not menu.tools:menu.move(1)
                         elif key in (1073741906,1073741904) and not menu.tools:menu.move(-1)
                         elif key in (13,32) and not demo and not menu.tools:
                             if choose(menu.selected) is not None:return 0

@@ -130,6 +130,15 @@ build.py, tests/                 Verified bundle and automated checks
 
 Tools opens via its screen button, the final OP menu entry, or keyboard T.
 It is separate from application discovery and does not create an app entry.
+Tap SCREEN TEST in Tools for colour bars, full-screen black/white/red/green/
+blue fields, grayscale steps, a grid/border pattern and a touch crosshair with
+position and a short trail. Turn OP or release PLAY/OP push to change patterns.
+Tap the left third for the previous pattern, or elsewhere for the next.
+On the touch pattern, drag to inspect alignment and use PREV/NEXT to change.
+The top-right TOOLS area returns to input diagnostics on every pattern, even
+when its label is hidden to keep solid colours completely unobstructed.
+Desktop arrows/Enter change patterns; Escape returns to Tools. The existing
+PLAY+PRESET and SHIFT+PLAY+PRESET recovery gestures remain available.
 Touch is normalized from kernel axis ranges and transformed once according
 to touch_rotation; menu touch does not depend on SDL touch-to-mouse synthesis.
 
