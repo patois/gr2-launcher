@@ -411,3 +411,15 @@ countdown configuration was restored byte-for-byte; this running menu session
 has no active countdown. The menu was left on Tools for the owner's physical
 finger and panel check. That confirmation and power-cycle persistence for this
 update remain pending.
+
+Owner feedback on the physical file browser found reversed OP navigation.
+The overview already applied op_sign; the file browser was receiving the raw
+encoder delta. File-browser OP turns now use that same configured direction:
+clockwise advances and counterclockwise returns to the previous item. Input
+Check retains raw diagnostic encoder counts. A regression covers both op_sign
+settings and checks that activation/back buttons retain their behavior.
+All 115 automated tests passed on the physical instrument without skips
+(20.501 seconds). The UI fix was installed with payload hashes verified and
+configuration, favourites and firmware preservation checks passing. The
+supervised file browser was left open for the owner's direction recheck;
+physical confirmation of the correction remains pending.

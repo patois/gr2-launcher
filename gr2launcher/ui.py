@@ -237,7 +237,9 @@ class Menu:
     def panel(self,event):
         kind,name,value=event
         self.last_input=str(name)+' '+str(value)
-        if self.files:return self.files.panel(event)
+        if self.files:
+            if kind=='turn' and name=='OP':event=(kind,name,value*self.op_sign)
+            return self.files.panel(event)
         if not self.tools:return None
         self.interact()
         if not self.screen and not self.input_check:

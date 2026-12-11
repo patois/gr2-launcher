@@ -56,6 +56,19 @@ class ToolsNavigationTests(unittest.TestCase):
         menu.op_sign=1;menu.panel(('turn','OP',1))
         self.assertEqual(menu.panel(('button','OP_PUSH',False)),dict(type='screen-test',enabled=True))
 
+    def test_file_browser_op_direction_matches_overview(self):
+        from gr2launcher.file_browser import FileBrowser
+        menu=Menu();menu.tools=True;menu.files=FileBrowser()
+        menu.files.volumes=[dict(entries=[dict(folder=str(i)) for i in range(3)])]
+        menu.op_sign=-1
+        menu.panel(('turn','OP',-1));self.assertEqual(menu.files.index,1)
+        menu.panel(('turn','OP',1));self.assertEqual(menu.files.index,0)
+        menu.op_sign=1
+        menu.panel(('turn','OP',1));self.assertEqual(menu.files.index,1)
+        menu.panel(('turn','OP',-1));self.assertEqual(menu.files.index,0)
+        menu.panel(('button','PLAY',False));self.assertEqual(menu.files.index,0)
+        self.assertEqual(menu.panel(('button','PRESET',False)),dict(type='files-close'))
+
     def test_input_check_keeps_panel_controls_diagnostic(self):
         menu=Menu();menu.tools=True;menu.input_check=True
         menu.panel(('turn','OP',3))
