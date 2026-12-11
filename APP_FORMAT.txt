@@ -116,3 +116,19 @@ volume: "app" leaves volume to the app (the compatibility default for old
 input_analog manifests). volume: "none" disables shared volume for an app.
 Explicit profiles are recommended. The stock synth retains its own controls;
 the launcher volume service exists only for supervised custom apps.
+
+Optional multitouch input
+-------------------------
+input_multitouch: true requires input_events: true and opts into independent
+contact messages on GR2_LAUNCHER_INPUT_FD:
+  {"type":"touch_contact","event":["down",tracking_id,512,300]}
+move/up/cancel use the same four-element event layout. Coordinates are normalized
+and rotated once by the supervisor, just like legacy touch messages. Tracking
+IDs distinguish simultaneous fingers; lifting one does not release the others.
+A kernel overflow cancels every active contact; held contacts are suppressed
+until release after resynchronization or a new app handoff. Apps must release
+notes associated with cancelled contacts and all held notes on exit.
+
+Opted-in apps receive touch_contact in place of legacy touch messages. Existing
+apps and the menu retain the single-contact gesture protocol. Physical input
+remains exclusively owned by the launcher; apps must not open the touchscreen.

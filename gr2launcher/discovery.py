@@ -81,6 +81,7 @@ class App:
     input_events: bool = False
     input_analog: bool = False
     volume: str = 'none'
+    input_multitouch: bool = False
 
     def public(self):
         return dict(id=self.id, name=self.name, description=self.description,
@@ -97,7 +98,7 @@ def read_manifest(directory, source, require_executable=True):
     if file.stat().st_size > 32768 or not within(file.resolve(), directory.resolve()):
         raise ValueError('Manifest too large or outside app directory')
     data = json.loads(file.read_text())
-    allowed = {'id','name','description','command','env','cwd','controls','kind','boot_compatible','input_events','input_analog','volume'}
+    allowed = {'id','name','description','command','env','cwd','controls','kind','boot_compatible','input_events','input_analog','volume','input_multitouch'}
     if not isinstance(data, dict) or set(data)-allowed:
         raise ValueError('Unknown manifest fields')
     identity = data.get('id', '')
@@ -139,10 +140,13 @@ def read_manifest(directory, source, require_executable=True):
     input_analog=data.get('input_analog',False)
     if type(input_analog) is not bool or (input_analog and not input_events):
         raise ValueError('input_analog requires input_events: true')
+    input_multitouch=data.get('input_multitouch',False)
+    if type(input_multitouch) is not bool or (input_multitouch and not input_events):
+        raise ValueError('input_multitouch requires input_events: true')
     volume=data.get('volume','app' if input_analog else 'alsa')
     if volume not in ('alsa','native','app','none') or (volume=='native' and not input_analog):
         raise ValueError('Invalid volume profile; native requires input_analog')
-    return App(identity,name,description,source,directory,command,env,cwd,controls,kind,input_events,input_analog,volume)
+    return App(identity,name,description,source,directory,command,env,cwd,controls,kind,input_events,input_analog,volume,input_multitouch)
 
 
 def discover(roots):

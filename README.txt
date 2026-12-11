@@ -187,6 +187,10 @@ to generate and verify your own launcher archive locally. The launcher itself
 needs Python 3 and the instrument's existing native graphics/audio interfaces;
 application builds are handled by their separate conversion projects.
 
+Multitouch applications can request input_multitouch with input_events to receive
+independent tracking IDs for simultaneous contacts. Legacy apps retain their
+single-contact event stream. See APP_FORMAT.txt for messages and cancellation.
+
 App file manager and USB eject
 ------------------------------
 Open Tools > APP FILE MANAGER. Tap BROWSE to cycle through mounted internal

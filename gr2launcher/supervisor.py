@@ -260,6 +260,7 @@ def run(config,root):
             finally:
                 if app_socket:app_socket.close()
             children.append(application)
+            if getattr(app,'input_multitouch',False):touch.reset_contacts()
             print('gr2-launcher: running '+app.id,flush=True)
             forced_return=None
             while not stop[0] and forced_return is None and application.poll() is None:
@@ -270,7 +271,9 @@ def run(config,root):
                     bridge.event(event)
                 for event in touch.poll():
                     bridge.pointer(event)
-                    if channel:channel.send(dict(type='touch',event=event))
+                    if channel and not getattr(app,'input_multitouch',False):channel.send(dict(type='touch',event=event))
+                if channel and getattr(app,'input_multitouch',False):
+                    for event in touch.poll_contacts():channel.send(dict(type='touch_contact',event=event))
                 if adc and now-last_adc>=.002:
                     sample=adc.read();last_adc=now
                     if volume:volume.sample(sample)
