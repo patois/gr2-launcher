@@ -1,3 +1,17 @@
+Shared encoder response update — 2026-12-11
+============================================
+123 automated checks completed on the host; 13 platform-dependent checks skipped.
+The shared API 1 module supplies continuous speed gain and sensitivity profiles
+for OB-Xd and JC303, with byte-identical standalone fallback sources checked by
+tools/sync-encoder-response.py. Physical GR-2 input-feed tests confirmed both
+running native apps receive the shared module path and use the new sensitivity.
+Both apps quit cleanly back to the menu. The owner confirmed the final shared
+response feels comfortable in OB-Xd. Installed configuration, favourites,
+app manifests and pre-test user-data files were preserved. App-specific physical
+measurements and remaining manual checks are in each port's VALIDATION.txt.
+
+Earlier validation records
+---------------------------
 Validation: 2026-12-07
 =======================
 

@@ -235,3 +235,21 @@ manifest and files without requiring execution permission on the source or
 destination. Launch-menu discovery still requires an executable command.
 Manifest relocation also handles --option=/path arguments such as save/config
 paths. Mount options are never changed by file operations.
+
+Shared encoder response
+------------------------
+The supervisor supplies GR2_ENCODER_RESPONSE_PATH to its API 1 response module.
+OB-Xd and JC303 use this module for speed-dependent encoder gain, keeping raw
+panel events and discrete controls unchanged. Continuous gain rises from 1x
+to 4x, ramps up over 100 ms, and drops immediately when turning slows. A pause
+over 250 ms, a reversal or SHIFT resets speed history. No motion is queued.
+Shared sensitivity defaults are 0.02 normalized travel per slow detent,
+0.005 for pitch, and 0.01 for envelope timing. SHIFT halves those steps;
+ports choose the appropriate shared profile for each continuous parameter. Other input adapters can adopt
+this API without changing the hardware decoder.
+
+Canonical source: gr2launcher/encoder_response.py (MIT, license in file).
+Ports retain identical bundled copies for standalone source builds and older
+launchers. Update/check them with:
+  python3 tools/sync-encoder-response.py /path/to/ob-xd-gr2 /path/to/jc303-gr2
+  python3 tools/sync-encoder-response.py --check /path/to/ob-xd-gr2 /path/to/jc303-gr2

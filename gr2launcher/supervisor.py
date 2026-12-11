@@ -250,6 +250,7 @@ def run(config,root):
             subprocess.run(['udevadm','settle','--timeout=1'],stdin=subprocess.DEVNULL,
                            stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=1.5,check=False)
             env=child_environment(app.env);fds=();app_socket=None
+            env['GR2_ENCODER_RESPONSE_PATH']=str(root/'gr2launcher/encoder_response.py')
             if volume:env=volume.environment(env)
             if app.input_events:
                 a,app_socket=socket.socketpair();channel=Channel(a)
