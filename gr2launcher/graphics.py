@@ -2,6 +2,7 @@
 import ctypes as C
 import ctypes.util
 import os
+import math
 from pathlib import Path
 import struct
 import unicodedata
@@ -77,6 +78,29 @@ class SDL:
         getattr(self.lib,'SDL_RenderDrawRect' if outline else 'SDL_RenderFillRect')(
             self.renderer,C.byref(Rect(int(x),int(y),int(w),int(h))))
 
+    def star(self,x,y,radius,color,filled=False):
+        points=[]
+        for i in range(10):
+            angle=-math.pi/2+i*math.pi/5
+            r=radius if i%2==0 else radius*.44
+            points.append((x+math.cos(angle)*r,y+math.sin(angle)*r))
+        # Scanline fill also gives the outline a consistent two-pixel weight.
+        for py in range(int(y-radius),int(y+radius)+1):
+            intersections=[]
+            for i,(ax,ay) in enumerate(points):
+                bx,by=points[(i+1)%10]
+                if min(ay,by)<=py+.5<max(ay,by):
+                    intersections.append(ax+(py+.5-ay)*(bx-ax)/(by-ay))
+            intersections.sort()
+            for left,right in zip(intersections[::2],intersections[1::2]):
+                if filled:self.rect(math.ceil(left),py,max(1,math.floor(right)-math.ceil(left)+1),1,color)
+        if not filled:
+            for i,(ax,ay) in enumerate(points):
+                bx,by=points[(i+1)%10]
+                steps=max(1,math.ceil(max(abs(bx-ax),abs(by-ay))))
+                for step in range(steps+1):
+                    self.rect(round(ax+(bx-ax)*step/steps),round(ay+(by-ay)*step/steps),2,2,color)
+
     def text(self,text,x,y,size=2,color=(226,233,238),limit=100):
         text=unicodedata.normalize('NFKD',str(text)).encode('ascii','ignore').decode().upper()
         if len(text)>limit:text=text[:max(0,limit-3)]+'...'
@@ -101,11 +125,13 @@ class SDL:
             elif kind in (0x300,0x301):
                 # SDL_KeyboardEvent.keysym.sym offset 20, repeat offset 13.
                 if not data[13]:yield ('key',struct.unpack_from('=i',data,20)[0],kind==0x300)
-            elif kind==0x402:
-                yield ('tap',*struct.unpack_from('=ii',data,20))
-            elif kind==0x701:
+            elif kind in (0x401,0x402) and data[16]==1:
+                yield ('touch','down' if kind==0x401 else 'up',*struct.unpack_from('=ii',data,20))
+            elif kind==0x400:
+                yield ('touch','move',*struct.unpack_from('=ii',data,20))
+            elif kind in (0x700,0x701,0x702):
                 x,y=struct.unpack_from('=ff',data,24)
-                yield ('tap',round(x*1023),round(y*599))
+                yield ('touch',{0x700:'down',0x701:'up',0x702:'move'}[kind],round(x*1023),round(y*599))
 
     def snapshot(self,path):
         pixels=(C.c_ubyte*(1024*600*4))()

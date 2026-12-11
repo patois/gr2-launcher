@@ -170,3 +170,24 @@ Pending owner confirmation: physical FAV checkbox taps, visible reordering,
 and favourites persistence after a service restart or power cycle. Automated
 preference reload is not a physical power-cycle test. The updated production
 menu was left running for this check.
+
+2026-12-11 Arrange mode and star favourites:
+-------------------------------------------
+The launcher now uses outlined/filled amber stars for favourites and a separate
+Arrange mode for dragging cards. Drops save order immediately; edge dwell
+changes pages. Favourite and other-app groups retain independent ordering.
+Legacy favourites lists are read and migrated to a combined favourites/order
+object in the same preferences file on the next successful save.
+
+PASS on the macOS development host: 59 runnable tests, with 11 Linux process
+and ALSA tests skipped. Coverage includes legacy migration, preference reload,
+USB removal/reappearance, before/after placement, rejected cross-group drops,
+failed saves, cancelled contacts, grip dragging and page-edge dwell limits.
+A real SDL dummy-driver child process exercised Arrange entry, suppressed app
+activation, cross-page dragging, reorder IPC, preference reload and star taps.
+Outlined/filled stars and dragging feedback were rendered and inspected.
+
+Physical validation of this revision is pending: the instrument's SSH
+connection timed out, so this revision was not installed during these checks.
+The earlier favourites-only deployment results above do not validate Arrange
+mode or the revised touch-event forwarding on physical hardware.

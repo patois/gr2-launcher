@@ -32,6 +32,15 @@ while True:
   if msg['type']=='config':
    with open('countdowns','a') as f:f.write(str(msg['countdown_seconds'])+'\\n')
   if msg['type']=='apps':
+   if os.environ['TEST_CASE']=='arrange':
+    saved=json.loads(Path('favourites.json').read_text()) if Path('favourites.json').exists() else {}
+    favourites=saved.get('favourites',[])
+    identity='demo' if 'demo' not in favourites else 'extra' if 'extra' not in favourites else None
+    if identity:
+     s.sendall((json.dumps(dict(type='favourite',id=identity))+'\\n').encode());continue
+    if saved.get('order',[])!=['extra','demo']:
+     s.sendall((json.dumps(dict(type='reorder',id='extra',target='demo',after=False))+'\\n').encode());continue
+    assert [app['id'] for app in msg['apps']]==['extra','demo']
    choice='stock' if Path('app-started').exists() else 'demo'
    s.sendall((json.dumps(dict(type='choose',id=choice))+'\\n').encode());sys.exit(0)
 '''
@@ -103,15 +112,18 @@ class Volume:
 app=App('demo','Demo','','Test',root,[sys.executable,str(root/'app.py')],{},root)
 if os.environ['TEST_CASE']=='analog':app.input_events=app.input_analog=True
 if os.environ['TEST_CASE']=='shared-volume':app.volume='alsa'
+apps=[app]
+if os.environ['TEST_CASE']=='arrange':apps.append(App('extra','Extra','','Test',root,[sys.executable,str(root/'app.py')],{},root))
 config=dict(DEFAULTS,platform='hardware',countdown_seconds=8,recovery_seconds=1)
 r,w=os.pipe()
 os.environ.update(GR2_BOOT_STATUS_FD=str(w),GR2_BOOT_PROTOCOL='1')
 with patch.object(s,'Reader',Reader),patch.object(s,'Bridge',Bridge),patch.object(s,'Touch',Touch),patch.object(s,'PanelADC',ADC),patch.object(s,'SessionVolume',Volume),\
-     patch.object(s,'storage_roots',lambda _:[]),patch.object(s,'discover',lambda _ :([app],[])),\
+     patch.object(s,'storage_roots',lambda _:[]),patch.object(s,'discover',lambda _ :(apps,[])),\
      patch.object(s.subprocess,'run',lambda *a,**k:None):
  try:result=s.run(config,root)
  except RuntimeError as error:result=str(error)
-print(json.dumps({'result':result,'reader_closed':(root/'reader-closed').exists(),
+print(json.dumps({'preferences':json.loads((root/'favourites.json').read_text()) if (root/'favourites.json').exists() else None,
+                 'result':result,'reader_closed':(root/'reader-closed').exists(),
                  'bridge_closed':(root/'bridge-closed').exists(),
                  'adc_closed':(root/'adc-closed').exists(),
                  'analog_received':(root/'analog-received').exists(),
@@ -144,6 +156,12 @@ print(json.dumps({'result':result,'reader_closed':(root/'reader-closed').exists(
         state=self.session('analog')
         self.assertEqual(state['result'],0)
         self.assertTrue(state['analog_received']);self.assertTrue(state['adc_closed'])
+        self.assertEqual(state['countdowns'],['8','0'])
+
+    def test_favourites_and_order_saved_before_app_return(self):
+        state=self.session('arrange')
+        self.assertEqual(state['result'],0)
+        self.assertEqual(state['preferences'],dict(favourites=['demo','extra'],order=['extra','demo']))
         self.assertEqual(state['countdowns'],['8','0'])
 
     def test_normal_app_exit(self):

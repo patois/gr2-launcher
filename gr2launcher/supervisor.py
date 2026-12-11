@@ -129,7 +129,7 @@ def run(config,root):
             channel.send(dict(type='config',countdown_seconds=config['countdown_seconds'] if first_menu else 0,
                               touch_rotation=0))
             started=last_ui=time.monotonic();last_ping=0;last_scan=0
-            apps={};previous=None;ready=False;selection=None;touch_start=None;tools=False
+            apps={};previous=None;ready=False;selection=None;tools=False
             analog={};last_adc=last_analog=0
             while not stop[0]:
                 now=time.monotonic()
@@ -153,10 +153,12 @@ def run(config,root):
                         ready=True
                         print('gr2-launcher: menu ready; '+str(len(apps))+' entries',flush=True)
                     elif kind=='choose':selection=msg.get('id');break
-                    elif kind=='favourite':
+                    elif kind in ('favourite','reorder'):
                         identity=msg.get('id')
                         if isinstance(identity,str) and identity in apps:
-                            favourites.toggle(identity)
+                            if kind=='favourite':favourites.toggle(identity)
+                            elif isinstance(msg.get('target'),str):
+                                favourites.move(identity,msg['target'],msg.get('after'),apps.values())
                             channel.send(dict(type='preferences',error=favourites.error))
                             channel.send(dict(type='apps',apps=favourites.catalog(apps.values()),warnings=len(warnings)))
                             previous=None
@@ -178,12 +180,7 @@ def run(config,root):
                             if name in ('PLAY','OP_PUSH'):channel.send(dict(type='activate'))
                             elif name=='PRESET':selection='stock'
                 for kind,x,y in touch.poll():
-                    if kind=='down':touch_start=(x,y);channel.send(dict(type='interact'))
-                    elif kind=='cancel':touch_start=None
-                    elif kind=='up':
-                        if touch_start and abs(x-touch_start[0])+abs(y-touch_start[1])<40:
-                            channel.send(dict(type='tap',x=x,y=y))
-                        touch_start=None
+                    channel.send(dict(type='touch',event=(kind,x,y)))
                 if adc and now-last_adc>=.005:
                     sample=adc.read();last_adc=now
                     if sample:analog[str(sample[0])]=sample[1]

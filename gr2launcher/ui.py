@@ -17,6 +17,8 @@ class Menu:
     def __init__(self,apps=(),countdown=0):
         self.apps=[];self.selected='stock';self.update(apps)
         self.preference_error=''
+        self.arrange=False;self.arrange_page=0;self.drag=None;self.pointer=None
+        self.contact_start=None;self.edge=None;self.edge_at=0
         self.deadline=time.monotonic()+countdown if countdown else None
         self.rotation=0;self.warning_count=0
         self.tools=False;self.buttons={};self.turns={};self.analog={};self.last_input=''
@@ -26,39 +28,49 @@ class Menu:
     def update(self,apps):
         self.apps=sorted(apps,key=lambda app:not app.get('favourite',False))
         if self.selected not in self.ids():self.selected='stock'
+        if hasattr(self,'arrange_page'):
+            self.arrange_page=min(self.arrange_page,max(0,(len(self.apps)-1)//4))
+            if self.drag and self.drag not in self.ids():self.cancel_drag()
 
     def ids(self):return ['stock']+[a['id'] for a in self.apps]+['tools']
 
     def move(self,delta):
         self.interact();ids=self.ids()
         self.selected=ids[(ids.index(self.selected)+delta)%len(ids)]
+        if self.arrange:self.cancel_drag();self.arrange_page=max(0,self.ids().index(self.selected)-1)//4
 
-    def tap(self,x,y):
-        self.interact()
+    def coordinates(self,x,y):
         if self.rotation==180:x,y=1023-x,599-y
         elif self.rotation==90:x,y=int(y*1024/600),int((1024-x)*600/1024)
         elif self.rotation==270:x,y=int((600-y)*1024/600),int(x*600/1024)
+        return x,y
+
+    def tap(self,x,y):
+        self.interact();x,y=self.coordinates(x,y)
         if self.tools:
             if 806<=x<=992 and 20<=y<=90:return 'back'
             self.last_input='TOUCH '+str(x)+', '+str(y)
             return None
         if 806<=x<=992 and 20<=y<=90:return 'tools'
+        if 610<=x<790 and 518<=y<=574:return 'arrange'
+        if self.arrange and 806<=x<=992 and 518<=y<=574:return 'arrange'
         if 32<=x<=992 and 106<=y<=207:
-            if self.selected=='stock':return 'stock'
+            if self.selected=='stock' and not self.arrange:return 'stock'
             self.selected='stock'
         if 806<=x<=992 and 518<=y<=574:return self.selected
         for app,box in self.cards():
             a,b,w,h=box
             if a<=x<a+w and b<=y<b+h:
-                if x>=a+w-60:return self.favourite(app['id'])
-                if self.selected==app['id']:return self.selected
+                if x>=a+w-60 and y<b+60:return self.favourite(app['id'])
+                if self.selected==app['id'] and not self.arrange:return self.selected
                 self.selected=app['id'];break
         if self.apps and 465<=y<=500:
             direction=-1 if 32<=x<130 else 1 if 890<=x<=992 else 0
             if direction:
-                page=max(0,self.ids().index(self.selected)-1)//4
+                page=self.page()
                 page=(page+direction)%math.ceil(len(self.apps)/4)
                 self.selected=self.apps[page*4]['id']
+                self.arrange_page=page
 
     def favourite(self,identity=None):
         identity=self.selected if identity is None else identity
@@ -66,18 +78,67 @@ class Menu:
             self.interact()
             return dict(type='favourite',id=identity)
 
-    def cards(self):
+    def page(self):
+        if self.arrange:return self.arrange_page
         index=0 if self.selected=='tools' else self.ids().index(self.selected)
-        page=max(0,index-1)//4
-        for offset,app in enumerate(self.apps[page*4:page*4+4]):
+        return max(0,index-1)//4
+
+    def cards(self):
+        for offset,app in enumerate(self.apps[self.page()*4:self.page()*4+4]):
             yield app,(32+(offset%2)*488,229+(offset//2)*115,472,99)
+
+    def cancel_drag(self):
+        self.drag=None;self.pointer=None;self.edge=None;self.contact_start=None
+
+    def toggle_arrange(self):
+        self.interact();self.cancel_drag()
+        self.arrange_page=self.page();self.arrange=not self.arrange
+        if not self.arrange and self.apps:
+            self.selected=self.apps[self.arrange_page*4]['id']
+
+    def drop_target(self,x,y):
+        source=next((app for app in self.apps if app['id']==self.drag),None)
+        for app,(a,b,w,h) in self.cards():
+            if a<=x<a+w and b<=y<b+h and source and app['id']!=self.drag:
+                if bool(app.get('favourite'))==bool(source.get('favourite')):
+                    return dict(type='reorder',id=self.drag,target=app['id'],after=y>=b+h/2)
+
+    def contact(self,kind,x,y,now=None):
+        now=time.monotonic() if now is None else now
+        if kind=='cancel':self.cancel_drag();return None
+        if kind=='down':
+            self.cancel_drag();self.interact();self.contact_start=(x,y)
+            if self.arrange and not self.tools:
+                px,py=self.coordinates(x,y)
+                for app,(a,b,w,h) in self.cards():
+                    if a<=px<a+w and b<=py<b+h and not (px>=a+w-60 and py<b+60):
+                        self.drag=app['id'];self.pointer=(px,py);break
+        elif kind=='move' and self.drag:
+            self.pointer=self.coordinates(x,y)
+            px,py=self.pointer
+            edge=(-1 if px<48 or (px<130 and 465<=py<=500) else
+                  1 if px>976 or (px>890 and 465<=py<=500) else None)
+            if edge!=self.edge:self.edge=edge;self.edge_at=now+.7
+        elif kind=='up':
+            if self.drag:
+                result=self.drop_target(*self.coordinates(x,y));self.cancel_drag()
+                return result
+            start=self.contact_start;self.contact_start=None
+            if start and abs(x-start[0])+abs(y-start[1])<40:return self.tap(x,y)
+
+    def tick(self,now):
+        if self.drag and self.edge and now>=self.edge_at:
+            page=max(0,min(self.arrange_page+self.edge,max(0,(len(self.apps)-1)//4)))
+            self.edge_at=now+.7
+            if page!=self.arrange_page:self.arrange_page=page;return True
+        return False
 
     def draw(self,sdl):
         if self.tools:return self.draw_tools(sdl)
         sdl.clear()
         sdl.text('GR-2',32,27,5,CYAN)
         sdl.text('APPLICATION LAUNCHER',220,36,3)
-        sdl.text('CHOOSE WHAT TO PLAY',32,78,2,MUTED)
+        if not self.arrange:sdl.text('CHOOSE WHAT TO PLAY',32,78,2,MUTED)
         sdl.rect(806,24,186,55,(28,55,59) if self.selected=='tools' else (25,34,45))
         sdl.text('TOOLS',843,42,3,CYAN)
         selected=self.selected=='stock'
@@ -95,9 +156,10 @@ class Menu:
             sdl.rect(x,y,w,h,(28,55,59) if selected else (25,34,45))
             if selected:sdl.rect(x,y,w,h,CYAN,True)
             sdl.text(app['name'],x+17,y+17,3,CYAN if selected else (226,233,238),21)
-            sdl.rect(x+w-49,y+12,36,36,CYAN if app.get('favourite') else MUTED,True)
-            if app.get('favourite'):sdl.text('X',x+w-40,y+20,3,CYAN)
-            sdl.text('FAV',x+w-48,y+57,2,MUTED)
+            sdl.star(x+w-31,y+31,18,ORANGE if app.get('favourite') else MUTED,bool(app.get('favourite')))
+            if self.arrange:
+                sdl.rect(x+w-45,y+66,28,2,MUTED);sdl.rect(x+w-45,y+73,28,2,MUTED)
+                if app['id']==self.drag:sdl.rect(x,y,w,h,ORANGE,True)
             sdl.text(app.get('description',''),x+17,y+53,2,MUTED,31)
             sdl.text(app['source']+' / '+app.get('kind','app'),x+17,y+78,1,MUTED,65)
         if not self.apps:
@@ -105,15 +167,28 @@ class Menu:
             sdl.text('ADD GR2-APP.JSON ENTRIES UNDER APPS/',54,306,2,MUTED)
             sdl.text('ON INTERNAL STORAGE OR A MOUNTED USB DRIVE',54,337,2,MUTED)
         pages=max(1,math.ceil(len(self.apps)/4))
-        page=1 if self.selected=='tools' else max(0,self.ids().index(self.selected)-1)//4+1
+        page=self.page()+1
         sdl.text('< PREV',32,479,2,MUTED)
         sdl.text(str(len(self.apps))+' ENTRIES  /  PAGE '+str(page)+' OF '+str(pages),315,479,2,MUTED)
         sdl.text('NEXT >',920,479,2,MUTED)
         sdl.rect(32,509,960,1,(51,65,78))
-        sdl.text('OP: SELECT   PUSH / PLAY: START',32,529,2)
-        sdl.text('HOLD PLAY+PRESET: MENU   ADD SHIFT: SYNTH',32,558,2,MUTED)
+        sdl.text('DRAG CARDS TO REORDER' if self.arrange else 'OP: SELECT   PUSH / PLAY: START',32,529,2)
+        sdl.text('HOLD AT EDGE FOR NEXT PAGE' if self.arrange else 'HOLD PLAY+PRESET: MENU   ADD SHIFT: SYNTH',32,558,2,MUTED)
         sdl.rect(806,518,186,56,CYAN)
-        sdl.text('START >',834,538,3,(14,20,28))
+        sdl.text('DONE' if self.arrange else 'START >',834,538,3,(14,20,28))
+        if not self.arrange:
+            sdl.rect(610,518,176,56,(25,34,45));sdl.text('ARRANGE',630,540,2,CYAN)
+        if self.drag and self.pointer:
+            target=self.drop_target(*self.pointer)
+            if target:
+                for app,(x,y,w,h) in self.cards():
+                    if app['id']==target['target']:sdl.rect(x,y+h-5 if target['after'] else y,w,5,ORANGE)
+            sdl.text('MOVE WITHIN FAVOURITES OR OTHER APPS',32,78,2,ORANGE)
+            px,py=self.pointer;gx=max(32,min(762,px-115));gy=max(106,min(440,py-55))
+            sdl.rect(gx,gy,230,38,(45,38,31));sdl.rect(gx,gy,230,38,ORANGE,True)
+            app=next(app for app in self.apps if app['id']==self.drag)
+            sdl.text(app['name'],gx+12,gy+12,2,ORANGE,17)
+        elif self.arrange:sdl.text('STAR TO FAVOURITE / DRAG TO ARRANGE',32,78,2,CYAN)
         if self.preference_error:sdl.text(self.preference_error,32,590,1,ORANGE)
         elif self.warning_count:sdl.text(str(self.warning_count)+' APP WARNINGS IN LOG',32,590,1,ORANGE)
 
@@ -166,17 +241,25 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
     def send(message):
         if connection:connection.sendall(json.dumps(message).encode()+b'\n')
     def choose(identity):
+        if identity=='arrange':menu.toggle_arrange();return None
         if isinstance(identity,dict):
             if connection:send(identity)
             else:
-                for app in menu.apps:
-                    if app['id']==identity['id']:app['favourite']=not app.get('favourite',False)
+                if identity['type']=='favourite':
+                    for app in menu.apps:
+                        if app['id']==identity['id']:app['favourite']=not app.get('favourite',False)
+                elif identity['type']=='reorder':
+                    app=next(app for app in menu.apps if app['id']==identity['id'])
+                    menu.apps.remove(app)
+                    index=next(i for i,other in enumerate(menu.apps) if other['id']==identity['target'])
+                    menu.apps.insert(index+int(identity['after']),app)
                 menu.update(menu.apps)
             return None
         if identity in ('tools','back'):
-            menu.tools=identity=='tools';menu.interact()
+            menu.tools=identity=='tools';menu.interact();menu.cancel_drag();menu.arrange=False
             send({'type':'tools','enabled':menu.tools})
             return None
+        if menu.arrange:return None
         if connection:send({'type':'choose','id':identity})
         return 0
     try:
@@ -199,7 +282,8 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                     elif kind=='move' and not menu.tools:menu.move(msg['delta'])
                     elif kind=='activate' and not menu.tools:
                         if choose(menu.selected) is not None:return 0
-                    elif kind=='stock':return choose('stock')
+                    elif kind=='stock':
+                        menu.arrange=False;return choose('stock')
                     elif kind=='back':choose('back')
                     elif kind=='interact':menu.interact()
                     elif kind=='tap':
@@ -210,11 +294,15 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                     elif kind=='panel' and demo:
                         event,name,value=msg['event']
                         note=str(name)+' '+('DOWN' if value else 'UP') if event=='button' else str(name)+' '+str(value)
+                    elif kind=='touch' and not demo:
+                        result=menu.contact(*msg['event'])
+                        if result is not None and choose(result) is not None:return 0
                     elif kind=='touch' and demo:
                         event,x,y=msg['event'];touch_note='TOUCH '+event+' '+str(x)+', '+str(y)
             for event in sdl.events():
                 dirty=True
-                if event[0]=='quit':return choose('stock')
+                if event[0]=='quit':
+                    menu.arrange=False;return choose('stock')
                 if event[0]=='key':
                     _,key,down=event
                     if down:
@@ -223,12 +311,20 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                         elif key in (1073741906,1073741904) and not menu.tools:menu.move(-1)
                         elif key in (13,32) and not demo and not menu.tools:
                             if choose(menu.selected) is not None:return 0
+                        elif key==ord('r') and not demo and not menu.tools:choose('arrange')
                         elif key==ord('f') and not demo and not menu.tools:
                             action=menu.favourite()
                             if action:choose(action)
                         elif key==ord('t') and not demo:choose('tools')
                         elif key==27:
-                            if choose('back' if menu.tools else 'stock') is not None:return 0
+                            if choose('back' if menu.tools else 'arrange' if menu.arrange else 'stock') is not None:return 0
+                elif event[0]=='touch':
+                    _,kind,x,y=event
+                    if demo:
+                        if kind=='up' and 710<=x<=990 and 470<=y<=570:return 0
+                    else:
+                        result=menu.contact(kind,x,y)
+                        if result is not None and choose(result) is not None:return 0
                 elif event[0]=='tap':
                     _,x,y=event;touch_note='TOUCH '+str(x)+', '+str(y)
                     if demo:
@@ -236,6 +332,7 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                     else:
                         result=menu.tap(x,y)
                         if result is not None and choose(result) is not None:return 0
+            if menu.tick(now):dirty=True
             count=math.ceil(menu.deadline-now) if menu.deadline else -1
             if count!=last_count:dirty=True;last_count=count
             if menu.deadline and now>=menu.deadline:return choose('stock')
