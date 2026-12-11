@@ -35,23 +35,27 @@ Tap the star on any app card to toggle its favourite status without launching
 it. Favourites have a filled amber star and appear before other apps; an
 outline star marks other apps. Original Synth stays above the app list.
 
-Tap ARRANGE to move cards. Drag a card onto the upper or lower half of another
-card to place it before or after that app. The amber line marks the insertion
-point. Hold the card at either screen edge or over PREV/NEXT for 0.7 seconds
-to change pages, then drop onto the desired card. Moves stay within the
-favourites group or the other-apps group. Tap DONE to resume launching apps.
-Apps cannot be started with PLAY, OP push or card taps while arranging.
-Keyboard R toggles Arrange and F toggles the selected app's star in preview.
+Tap ARRANGE to move cards. Drop a card onto another card to take that card's
+position; the target slot is highlighted in amber. Hold the card at either
+screen edge or over PREV/NEXT for 0.7 seconds to change pages, then drop onto
+the desired card. Moves stay within the favourites group or the other-apps
+group. CONFIRM saves the previewed order and star changes together; CANCEL
+(or desktop Escape) discards them. Leaving Arrange for Tools also discards
+its unsaved changes. Apps cannot start with PLAY, OP push or card taps while
+arranging. Keyboard R enters Arrange or confirms; F toggles the selected
+app's star in preview.
 
-Each drop is saved immediately. Preferences use app IDs in favourites.json
-beside launch.sh; preserve this file along with config.json when replacing an
-installation. Existing favourites are retained automatically. Missing apps
-retain their positions when storage is reconnected. After arranging, newly
-discovered apps appear after saved entries within their group. Before the
-first arrangement, each group uses the normal app/game and alphabetical
-order. Each launcher installation keeps its own preferences. A storage error
-appears at the bottom of the menu; a failed save leaves the saved order and
-stars unchanged.
+Star changes in the normal menu save immediately, keeping the current page
+visible while the app moves into or out of the favourites group. Preferences
+use app IDs in favourites.json beside launch.sh; preserve this file along
+with config.json when replacing an installation. Existing favourites are
+retained automatically. Missing apps retain their positions when storage is
+reconnected. After arranging, newly discovered apps appear after saved entries
+within their group. Before the first arrangement, each group uses the normal
+app/game and alphabetical order. Each launcher installation keeps its own
+preferences. A storage error appears at the bottom of the menu. If CONFIRM
+fails, the preview stays open so you can retry or cancel; the saved layout
+stays intact.
 
 PRESET chooses Original Synth. The 8-second default countdown is cancelled by
 interaction. Set countdown_seconds to 0 to keep the menu open indefinitely.

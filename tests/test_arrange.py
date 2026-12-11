@@ -86,7 +86,7 @@ class ArrangeGestureTests(unittest.TestCase):
         menu=self.menu();menu.toggle_arrange()
         menu.contact('down',470,305)
         self.assertEqual(menu.drag,'0')
-        self.assertEqual(menu.contact('up',600,245),dict(type='reorder',id='0',target='1',after=False))
+        self.assertEqual(menu.contact('up',600,245),dict(type='reorder',id='0',target='1',after=True))
 
     def test_edge_hold_advances_pages_without_wrapping(self):
         menu=self.menu();menu.toggle_arrange()
@@ -98,7 +98,7 @@ class ArrangeGestureTests(unittest.TestCase):
         self.assertFalse(menu.tick(3.2));self.assertEqual(menu.page(),2)
         menu.contact('move',20,300,4);self.assertTrue(menu.tick(4.71))
         self.assertEqual(menu.page(),1)
-        self.assertEqual(menu.contact('up',80,240),dict(type='reorder',id='0',target='4',after=False))
+        self.assertEqual(menu.contact('up',80,240),dict(type='reorder',id='0',target='4',after=True))
 
     def test_cancel_outside_and_cross_group_drops(self):
         menu=self.menu();menu.apps[1]['favourite']=True;menu.toggle_arrange()
@@ -125,6 +125,17 @@ class ArrangeGestureTests(unittest.TestCase):
         menu.rotation=180
         menu.contact('down',1023-80,599-260)
         self.assertEqual(menu.contact('up',1023-80,599-260),'0')
+
+
+    def test_first_slot_accepts_the_upper_middle_and_lower_part_of_card(self):
+        for y in (240,278,318):
+            menu=self.menu();menu.toggle_arrange()
+            menu.contact('down',600,365)
+            self.assertEqual(menu.contact('up',80,y),dict(type='reorder',id='3',target='0',after=False))
+
+    def test_cancel_button_returns_an_explicit_action(self):
+        menu=self.menu();menu.toggle_arrange()
+        self.assertEqual(menu.tap(690,540),dict(type='arrange-cancel'))
 
 
 class UIRuntimeTests(unittest.TestCase):
@@ -167,20 +178,38 @@ class UIRuntimeTests(unittest.TestCase):
                 send(dict(type='apps',apps=prefs.catalog(apps)))
                 receive('ready')
                 touch('down',690,540);touch('up',690,540)
+                self.assertEqual(receive('arrange'),dict(type='arrange',action='begin'))
+                draft=prefs.draft()
+                send(dict(type='arrange',enabled=True))
                 send(dict(type='activate'))
                 touch('down',80,260);touch('move',990,300)
                 # Wait for the next UI heartbeat after the edge dwell.
                 receive('ping');time.sleep(.8)
                 touch('move',80,245);touch('up',80,245)
                 action=receive('reorder')
-                self.assertEqual(action,dict(type='reorder',id='0',target='4',after=False))
-                self.assertTrue(prefs.move(action['id'],action['target'],action['after'],apps))
-                prefs=Favourites(prefs.path)
-                self.assertEqual([app['id'] for app in prefs.catalog(apps)],['1','2','3','0','4','5'])
-                send(dict(type='apps',apps=prefs.catalog(apps)))
+                self.assertEqual(action,dict(type='reorder',id='0',target='4',after=True))
+                self.assertTrue(draft.move(action['id'],action['target'],action['after'],apps))
+                self.assertFalse(prefs.path.exists())
+                self.assertEqual([app['id'] for app in draft.catalog(apps)],['1','2','3','4','0','5'])
+                send(dict(type='apps',apps=draft.catalog(apps)))
                 # Star in Arrange emits only a preference request.
                 touch('down',470,250);touch('up',470,250)
-                self.assertEqual(receive('favourite'),dict(type='favourite',id='4'))
+                self.assertEqual(receive('favourite'),dict(type='favourite',id='0'))
+                draft.toggle('0');send(dict(type='apps',apps=draft.catalog(apps)))
+                touch('down',900,540);touch('up',900,540)
+                self.assertEqual(receive('arrange'),dict(type='arrange',action='commit'))
+                self.assertTrue(prefs.save(draft.ids,draft.order))
+                send(dict(type='arrange',enabled=False));send(dict(type='apps',apps=prefs.catalog(apps)))
+                self.assertEqual(Favourites(prefs.path).ids,{'0'})
+                # A second Arrange session can be cancelled without saving changes.
+                saved=prefs.path.read_bytes()
+                touch('down',690,540);touch('up',690,540)
+                self.assertEqual(receive('arrange'),dict(type='arrange',action='begin'))
+                send(dict(type='arrange',enabled=True))
+                touch('down',690,540);touch('up',690,540)
+                self.assertEqual(receive('arrange'),dict(type='arrange',action='cancel'))
+                send(dict(type='arrange',enabled=False));send(dict(type='apps',apps=prefs.catalog(apps)))
+                self.assertEqual(prefs.path.read_bytes(),saved)
                 self.assertIsNone(process.poll())
         finally:
             if process.poll() is None:

@@ -1,5 +1,6 @@
 """Launcher-local favourites and order, independent of application manifests."""
 import json
+import copy
 import os
 import re
 import tempfile
@@ -32,10 +33,18 @@ class Favourites:
         except (OSError, ValueError):
             self.error = 'COULD NOT READ PREFERENCES'
 
+    def draft(self):
+        draft=copy.copy(self)
+        draft.ids=set(self.ids);draft.order=list(self.order);draft.transient=True
+        return draft
+
     def save(self, ids, order):
         if len(ids) > 1024 or len(order) > 1024:
             self.error = 'PREFERENCES LIMIT REACHED'
             return False
+        if getattr(self,'transient',False):
+            self.ids=set(ids);self.order=list(order);self.error=''
+            return True
         temporary = None
         try:
             with tempfile.NamedTemporaryFile(mode='w', dir=self.path.parent,

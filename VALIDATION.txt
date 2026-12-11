@@ -236,3 +236,29 @@ configuration was then restored byte-for-byte. The menu was left available
 for owner checks of star taps, dragging between pages, physical Screen Test
 navigation and touch alignment. These manual checks and power-cycle
 persistence remain pending owner confirmation.
+
+2026-12-11 Arrange confirmation and stable star pagination:
+---------------------------------------------------------
+Owner feedback identified confusing half-card placement and unwanted page
+changes when removing a star. Dropping now takes the target card's position,
+including its centre and lower area; the full target is highlighted.
+Star changes preserve the current page. Star identity is captured at touch
+down so a catalog update before release cannot toggle a different app.
+
+Arrange now previews both order and star edits in memory. CONFIRM saves them
+together, while CANCEL/Escape or leaving for Tools discards the preview.
+A failed confirmation leaves the preview open without changing the saved
+preferences. Normal-menu star changes still save immediately.
+
+PASS: all 84 tests on the physical instrument, no skips (19.445 seconds).
+New regressions cover first-slot drops, stable pages on un-starring, touch
+identity across updates, unsaved drafts, failed confirmation and real Linux
+supervisor confirm/cancel sessions. The host build also passed its 71 runnable
+tests with 13 Linux checks skipped; the runtime bundle verified successfully.
+
+Backed up and updated three runtime modules and the README on the instrument.
+Existing favourites/order were retained byte-for-byte before restart, the
+saved configuration was restored exactly and all installed hashes verified.
+The boot hook acknowledged readiness with 13 app entries. The fixed menu was
+left running for the owner's physical recheck of placement, stars and the
+CONFIRM/CANCEL controls; that recheck remains pending confirmation.

@@ -129,7 +129,7 @@ def run(config,root):
             channel.send(dict(type='config',countdown_seconds=config['countdown_seconds'] if first_menu else 0,
                               touch_rotation=0))
             started=last_ui=time.monotonic();last_ping=0;last_scan=0
-            apps={};previous=None;ready=False;selection=None;tools=False
+            apps={};previous=None;ready=False;selection=None;tools=False;arrangement=None
             analog={};last_adc=last_analog=0
             while not stop[0]:
                 now=time.monotonic()
@@ -137,7 +137,7 @@ def run(config,root):
                     discovered,warnings=discover(storage_roots(config))
                     # Bound menu size and IPC independently of removable media contents.
                     discovered=discovered[:512];apps={app.id:app for app in discovered}
-                    public=favourites.catalog(discovered)
+                    public=(arrangement or favourites).catalog(discovered)
                     current=(public,warnings)
                     if current!=previous:
                         channel.send(dict(type='apps',apps=public,warnings=len(warnings)))
@@ -153,16 +153,31 @@ def run(config,root):
                         ready=True
                         print('gr2-launcher: menu ready; '+str(len(apps))+' entries',flush=True)
                     elif kind=='choose':selection=msg.get('id');break
+                    elif kind=='arrange':
+                        action=msg.get('action')
+                        if action=='begin' and arrangement is None:arrangement=favourites.draft()
+                        elif action=='commit' and arrangement is not None:
+                            if favourites.save(arrangement.ids,arrangement.order):arrangement=None
+                            else:arrangement.error=favourites.error
+                        elif action=='cancel':arrangement=None
+                        preferences=arrangement or favourites
+                        channel.send(dict(type='arrange',enabled=arrangement is not None))
+                        channel.send(dict(type='preferences',error=preferences.error))
+                        channel.send(dict(type='apps',apps=preferences.catalog(apps.values()),warnings=len(warnings)))
+                        previous=None
                     elif kind in ('favourite','reorder'):
                         identity=msg.get('id')
                         if isinstance(identity,str) and identity in apps:
-                            if kind=='favourite':favourites.toggle(identity)
+                            preferences=arrangement or favourites
+                            if kind=='favourite':preferences.toggle(identity)
                             elif isinstance(msg.get('target'),str):
-                                favourites.move(identity,msg['target'],msg.get('after'),apps.values())
-                            channel.send(dict(type='preferences',error=favourites.error))
-                            channel.send(dict(type='apps',apps=favourites.catalog(apps.values()),warnings=len(warnings)))
+                                preferences.move(identity,msg['target'],msg.get('after'),apps.values())
+                            channel.send(dict(type='preferences',error=preferences.error))
+                            channel.send(dict(type='apps',apps=preferences.catalog(apps.values()),warnings=len(warnings)))
                             previous=None
                     elif kind=='tools':
+                        if arrangement is not None:
+                            arrangement=None;previous=None;last_scan=0
                         tools=bool(msg.get('enabled'))
                         if tools and adc is None and config['platform']=='hardware':adc=PanelADC()
                         elif not tools and adc:adc.close();adc=None

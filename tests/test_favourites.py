@@ -48,6 +48,25 @@ class FavouritesTests(unittest.TestCase):
         self.assertEqual(Favourites(self.path).ids, {'demo'})
 
 
+    def test_draft_changes_are_saved_only_when_explicitly_confirmed(self):
+        preferences=Favourites(self.path);preferences.toggle('first')
+        original=self.path.read_bytes();draft=preferences.draft()
+        draft.toggle('second');draft.order=['second','first']
+        self.assertEqual(self.path.read_bytes(),original)
+        self.assertEqual(preferences.ids,{'first'});self.assertEqual(preferences.order,[])
+        self.assertTrue(preferences.save(draft.ids,draft.order))
+        self.assertEqual(Favourites(self.path).ids,{'first','second'})
+        self.assertEqual(Favourites(self.path).order,['second','first'])
+
+    def test_confirm_failure_leaves_the_saved_preferences_unchanged(self):
+        preferences=Favourites(self.path);preferences.toggle('first')
+        original=self.path.read_bytes();draft=preferences.draft();draft.toggle('second')
+        with patch('gr2launcher.favourites.os.replace',side_effect=OSError('read only')):
+            self.assertFalse(preferences.save(draft.ids,draft.order))
+        self.assertEqual(self.path.read_bytes(),original)
+        self.assertEqual(draft.ids,{'first','second'})
+
+
 class FavouriteMenuTests(unittest.TestCase):
     def apps(self):
         return [dict(id=str(i),name='App '+str(i),source='Test') for i in range(10)]
@@ -85,6 +104,28 @@ class FavouriteMenuTests(unittest.TestCase):
         self.assertEqual(menu.favourite(), {'type':'favourite','id':'0'})
         menu.rotation = 180
         self.assertEqual(menu.tap(1023-470,599-250), {'type':'favourite','id':'0'})
+
+
+    def test_unstarring_selected_app_keeps_the_current_page(self):
+        apps=self.apps()
+        for app in apps:app['favourite']=True
+        menu=Menu(apps);menu.selected='0'
+        self.assertEqual(menu.favourite(),dict(type='favourite',id='0'))
+        apps[0]['favourite']=False;menu.update(apps)
+        self.assertEqual(menu.page(),0)
+        self.assertEqual([app['id'] for app,_ in menu.cards()],['1','2','3','4'])
+        self.assertEqual(menu.selected,'1')
+        menu.move(1);self.assertEqual(menu.selected,'2')
+
+    def test_starring_on_later_page_keeps_page_and_tracks_down_identity(self):
+        apps=self.apps();menu=Menu(apps);menu.selected='4'
+        menu.contact('down',470,250)
+        # A catalog reorder between press and release must not toggle another app.
+        menu.update(apps[1:]+apps[:1])
+        self.assertEqual(menu.contact('up',470,250),dict(type='favourite',id='4'))
+        apps[4]['favourite']=True;menu.update(apps)
+        self.assertEqual(menu.page(),1)
+        self.assertEqual([app['id'] for app,_ in menu.cards()],['3','5','6','7'])
 
 
 if __name__ == '__main__':

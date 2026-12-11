@@ -23,7 +23,7 @@ s=socket.socket(fileno=int(sys.argv[-1]))
 if os.environ['TEST_CASE']=='ui-crash':os._exit(7)
 s.sendall(b'{"type":"ready"}\\n')
 if os.environ['TEST_CASE']=='ui-stall':time.sleep(30)
-buffer=b''
+buffer=b'';stage=0
 while True:
  buffer+=s.recv(65536)
  while b'\\n' in buffer:
@@ -32,6 +32,21 @@ while True:
   if msg['type']=='config':
    with open('countdowns','a') as f:f.write(str(msg['countdown_seconds'])+'\\n')
   if msg['type']=='apps':
+   if os.environ['TEST_CASE'] in ('arrange-confirm','arrange-cancel') and not Path('app-started').exists():
+    if stage==0:action=dict(type='arrange',action='begin')
+    elif stage==1:action=dict(type='favourite',id='demo')
+    elif stage==2:action=dict(type='favourite',id='extra')
+    elif stage==3:action=dict(type='reorder',id='extra',target='demo',after=False)
+    elif stage==4:
+     assert not Path('favourites.json').exists(), 'Draft was saved before confirmation'
+     assert [a['id'] for a in msg['apps']]==['extra','demo']
+     action=dict(type='arrange',action='commit' if os.environ['TEST_CASE']=='arrange-confirm' else 'cancel')
+    else:
+     action=None
+     assert [a['id'] for a in msg['apps']]==(['extra','demo'] if os.environ['TEST_CASE']=='arrange-confirm' else ['demo','extra'])
+     assert all(a['favourite'] for a in msg['apps']) if os.environ['TEST_CASE']=='arrange-confirm' else not any(a['favourite'] for a in msg['apps'])
+    if action:
+     stage+=1;s.sendall((json.dumps(action)+'\\n').encode());continue
    if os.environ['TEST_CASE']=='arrange':
     saved=json.loads(Path('favourites.json').read_text()) if Path('favourites.json').exists() else {}
     favourites=saved.get('favourites',[])
@@ -113,7 +128,7 @@ app=App('demo','Demo','','Test',root,[sys.executable,str(root/'app.py')],{},root
 if os.environ['TEST_CASE']=='analog':app.input_events=app.input_analog=True
 if os.environ['TEST_CASE']=='shared-volume':app.volume='alsa'
 apps=[app]
-if os.environ['TEST_CASE']=='arrange':apps.append(App('extra','Extra','','Test',root,[sys.executable,str(root/'app.py')],{},root))
+if os.environ['TEST_CASE'] in ('arrange','arrange-confirm','arrange-cancel'):apps.append(App('extra','Extra','','Test',root,[sys.executable,str(root/'app.py')],{},root))
 config=dict(DEFAULTS,platform='hardware',countdown_seconds=8,recovery_seconds=1)
 r,w=os.pipe()
 os.environ.update(GR2_BOOT_STATUS_FD=str(w),GR2_BOOT_PROTOCOL='1')
@@ -163,6 +178,16 @@ print(json.dumps({'preferences':json.loads((root/'favourites.json').read_text())
         self.assertEqual(state['result'],0)
         self.assertEqual(state['preferences'],dict(favourites=['demo','extra'],order=['extra','demo']))
         self.assertEqual(state['countdowns'],['8','0'])
+
+    def test_arrange_confirm_saves_draft_after_app_return(self):
+        state=self.session('arrange-confirm')
+        self.assertEqual(state['result'],0)
+        self.assertEqual(state['preferences'],dict(favourites=['demo','extra'],order=['extra','demo']))
+
+    def test_arrange_cancel_discards_stars_and_order(self):
+        state=self.session('arrange-cancel')
+        self.assertEqual(state['result'],0)
+        self.assertIsNone(state['preferences'])
 
     def test_normal_app_exit(self):
         state=self.session('normal');self.assertEqual(state['result'],0);self.assertTrue(state['bridge_closed'])
