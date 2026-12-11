@@ -1,8 +1,8 @@
 GR-2 launcher
 ==============
 
-Independent graphical launcher; the firmware patcher remains a separate
-project in ../gr2-fw-launcher-mod. No sibling checkout is needed at runtime.
+Independent graphical launcher; the firmware patcher remains the separate
+gr2-fw-launcher-mod project. No sibling checkout is needed at runtime.
 
 Boot -> menu -> selected app -> menu after normal Quit.
 Choosing Original Synth, a failed app, launcher failure or held SHIFT + PLAY + PRESET
@@ -74,7 +74,7 @@ extra_app_roots (additional absolute paths). Unknown fields fail closed.
 python3 launcher.py --check      Validate configuration, no hardware access.
 python3 launcher.py --list       List apps, no hardware access.
 python3 launcher.py --preview    Display a sample menu on the development host.
-SDL_VIDEODRIVER=dummy python3 launcher.py --preview --snapshot preview.png
+SDL_VIDEODRIVER=dummy python3 launcher.py --preview --snapshot /tmp/gr2-launcher-preview.png
 python3 -m unittest discover -s tests -v
 
 launch.sh uses isolated Python mode and the absolute installation path.
