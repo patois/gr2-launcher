@@ -1,6 +1,13 @@
 GR-2 launcher
 ==============
 
+Unofficial software — not supported by Tasty Chips
+
+This software is an independent community project. It is not affiliated with,
+endorsed by, or supported by Tasty Chips. For installation help, bug reports,
+and support, please contact this project’s maintainers rather than Tasty Chips.
+Use it at your own risk.
+
 Independent graphical launcher; the firmware patcher remains the separate
 gr2-fw-launcher-mod project. No sibling checkout is needed at runtime.
 
