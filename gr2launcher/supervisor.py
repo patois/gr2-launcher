@@ -206,7 +206,7 @@ def run(config,root):
                     if kind=='recovery':
                         if name=='stock' and not files.busy:selection='stock'
                         else:channel.send(dict(type='back'))
-                    elif tools:channel.send(dict(type='panel',event=event))
+                    elif tools:channel.send(dict(type='panel',event=event,timestamp=now))
                     elif kind=='turn' and name=='OP':channel.send(dict(type='move',delta=value*config['op_sign']))
                     elif kind=='button':
                         channel.send(dict(type='interact'))
@@ -270,7 +270,7 @@ def run(config,root):
                 now=time.monotonic()
                 for event in decoder.poll(reader.read(),now):
                     if event[0]=='recovery':forced_return=event[1];break
-                    if channel:channel.send(dict(type='panel',event=event))
+                    if channel:channel.send(dict(type='panel',event=event,timestamp=now))
                     bridge.event(event)
                 for event in touch.poll():
                     bridge.pointer(event)
