@@ -8,6 +8,25 @@ endorsed by, or supported by Tasty Chips. For installation help, bug reports,
 and support, please contact this project’s maintainers rather than Tasty Chips.
 Use it at your own risk.
 
+Host requirements for building
+------------------------------
+
+- Linux or macOS with Python 3.11+ and its standard library; a writable checkout
+  and output directory. Packaging is independent of host CPU architecture,
+  so an ARM64 compiler or cross compiler is not required.
+
+- Bash and normal Unix process/file utilities for subprocess tests. Run
+  python3 build.py to test and package. No pip dependencies, root access,
+  Docker or firmware archive are needed to create the launcher bundle.
+
+- System SDL2 is needed for desktop previews and SDL integration tests;
+  headless previews can use SDL_VIDEODRIVER=dummy. Linux ALSA integration
+  checks additionally need libasound and aplay (alsa-utils). Platform-specific
+  checks may be skipped on other hosts; packaging alone does not test hardware.
+
+- The target's ARM64 Linux, KMSDRM, panel and uinput requirements below
+  apply when running on the instrument, rather than when packaging on a host.
+
 Independent graphical launcher; the firmware patcher remains the separate
 gr2-fw-launcher-mod project. No sibling checkout is needed at runtime.
 
