@@ -92,7 +92,7 @@ def strings(values, limit=64):
         isinstance(v, str) and len(v) <= 4096 and '\0' not in v for v in values)
 
 
-def read_manifest(directory, source):
+def read_manifest(directory, source, require_executable=True):
     file = directory/'gr2-app.json'
     if file.stat().st_size > 32768 or not within(file.resolve(), directory.resolve()):
         raise ValueError('Manifest too large or outside app directory')
@@ -118,7 +118,7 @@ def read_manifest(directory, source):
         executable = (directory/executable).resolve()
         if not within(executable, directory.resolve()):
             raise ValueError('Executable escapes app directory')
-    if not executable.is_file() or not os.access(executable, os.X_OK):
+    if not executable.is_file() or (require_executable and not os.access(executable, os.X_OK)):
         raise ValueError('Application executable missing or not executable')
     command[0] = str(executable)
     cwd = data.get('cwd', '.')

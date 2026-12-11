@@ -98,4 +98,4 @@ class FileBrowser:
             sdl.text((volume['root'] if volume else 'INSERT USB STORAGE')+'  '+str(len(self.entries()))+' APPS',200,474,1,muted,95)
             for x,label in [(32,'REFRESH'),(220,'INSTALL'),(420,'MOVE'),(620,'UNINSTALL'),(820,'EJECT USB')]:
                 sdl.rect(x-4,518,176,56,bg);sdl.text(label,x+5,540,2,cyan)
-        sdl.text(self.status or (volume.get('error','') if volume else ''),32,590,1,orange,155)
+        sdl.text(self.status or (volume.get('error','') or volume.get('warning','') if volume else ''),32,590,1,orange,155)

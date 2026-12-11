@@ -208,3 +208,12 @@ hosting the running launcher cannot be ejected: run the launcher from internal
 storage first. Eject does not cut USB power. Operations run in a worker while
 the launcher continues processing its watchdog and input; leaving the browser
 and launching applications are disabled until the operation finishes.
+
+Some USB volumes are mounted with noexec. The file manager shows this mount
+restriction and can still copy/move complete apps to and from that storage.
+Native executables cannot run directly there; copying an app back to internal
+storage restores its usual execution location. File management validates the
+manifest and files without requiring execution permission on the source or
+destination. Launch-menu discovery still requires an executable command.
+Manifest relocation also handles --option=/path arguments such as save/config
+paths. Mount options are never changed by file operations.

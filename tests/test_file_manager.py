@@ -72,12 +72,13 @@ class FileManagerTests(unittest.TestCase):
     def test_relative_links_survive_and_manifest_paths_relocate(self):
         (self.app/'current').symlink_to('run')
         manifest=self.app/'gr2-app.json';data=json.loads(manifest.read_text())
-        data.update(command=[str(self.app/'current'),str(self.app/'save.dat')],cwd=str(self.app),env={'DATA':str(self.app/'save.dat')})
+        data.update(command=[str(self.app/'current'),str(self.app/'save.dat'),'--config='+str(self.app/'save.dat')],cwd=str(self.app),env={'DATA':str(self.app/'save.dat')})
         manifest.write_text(json.dumps(data))
         self.manager.perform(self.request('move'))
         copied=self.internal/'demo';app=read_manifest(copied,'Internal')
         self.assertEqual(app.command[0],str(copied/'run'))
         self.assertEqual(app.command[1],str(copied/'save.dat'));self.assertEqual(app.env['DATA'],app.command[1])
+        self.assertEqual(app.command[2],'--config='+str(copied/'save.dat'))
 
     def test_browser_lists_both_copies_and_invalid_apps(self):
         self.manager.perform(self.request('install'));(self.usb/'broken').mkdir()
@@ -198,6 +199,34 @@ class FileManagerTests(unittest.TestCase):
         with patch.object(self.manager,'fingerprint',side_effect=fingerprints):
             with self.assertRaisesRegex(ValueError,'verification failed'):self.manager.perform(self.request('move'))
         self.assertTrue(self.app.exists());self.assertEqual(list(self.internal.iterdir()),[])
+
+    def test_noexec_storage_can_be_browsed_copied_and_restored(self):
+        import os
+        access=os.access
+        def can_execute(path,mode):
+            if str(path).startswith(str(self.usb)):return False
+            return access(path,mode)
+        with patch('gr2launcher.discovery.os.access',side_effect=can_execute):
+            with self.assertRaisesRegex(ValueError,'not executable'):read_manifest(self.app,'USB')
+            volumes=self.manager.catalog()
+            self.assertEqual(volumes[1]['entries'][0]['error'],'')
+            self.manager.perform(self.request('move'))
+            copied=self.internal/'demo'
+            self.assertEqual(read_manifest(copied,'Internal').id,'demo')
+            self.manager.perform(dict(action='move',root=str(self.internal),folder='demo',target=str(self.usb)))
+            self.assertFalse(copied.exists());self.assertTrue(self.app.exists())
+            self.manager.perform(self.request('install'))
+            self.assertEqual((copied/'save.dat').read_bytes(),b'precious save\0data')
+            self.assertFalse(discover([(self.usb,'USB',1)])[0])
+
+    def test_noexec_warning_keeps_copy_actions_available(self):
+        import os
+        with patch('gr2launcher.file_manager.os.statvfs',return_value=Mock(f_flag=getattr(os,'ST_NOEXEC',8))):
+            volumes=self.manager.catalog()
+        self.assertIn('noexec',volumes[1]['warning'])
+        browser=FileBrowser();browser.update(dict(volumes=volumes));browser.volume=1
+        browser.tap(250,540)
+        self.assertEqual(browser.pending['action'],'install')
 
 
 if __name__=='__main__':unittest.main()

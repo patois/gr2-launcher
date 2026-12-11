@@ -334,3 +334,41 @@ No USB drive was present. At the owner's request, checks continued without one.
 Actual USB-to-internal/internal-to-USB transfers and real USB busy/unmount/eject
 behavior remain unverified. Physical finger/panel interaction with the new file
 browser and power-cycle persistence also remain unverified by these checks.
+
+2026-12-11 Physical USB transfer and eject checks:
+------------------------------------------------
+The attached USB drive was detected through kernel USB ancestry. Its FAT
+filesystem was mounted with noexec, and its mount path contained a space.
+The first real transfer exposed an execution-permission check that incorrectly
+prevented copying a direct executable to that storage. File management now
+validates manifests without requiring execution permission; launch discovery
+keeps the existing execution check. A noexec notice is shown in the browser.
+Manifest relocation now includes --option=/path arguments.
+
+PASS: 108 automated tests passed on the physical instrument without skips
+(20.179 seconds). Two new regressions cover transfer/restoration from noexec
+storage and keeping copy actions available while showing the mount warning.
+
+PASS: using the installed file manager with confirmed, programmatically
+supplied UI actions and actual KMSDRM output, a disposable ARM64 app was copied
+USB -> internal and internal -> USB, moved in both directions, and uninstalled
+from both volumes. Duplicate destination installation was refused. The
+executable, hidden settings and 1 MiB saved-data hashes survived each transfer.
+Absolute manifest paths, including an --option=/path argument and environment
+path, were relocated; the restored app executed successfully on internal
+storage. The noexec USB mount was not changed and cannot run native binaries
+directly. Existing app directories and USB root entries were retained, and all
+disposable test directories were removed.
+
+PASS: a real process held its working directory on the USB drive. Normal eject
+failed with the busy-drive message and left the filesystem mounted. After
+closing that process, eject succeeded through normal umount. Kernel mount
+state confirmed that no filesystem on that USB device remained mounted, also
+on a follow-up check. This drive exposed one partition; multi-partition eject
+remains covered by automated fixtures rather than physical acceptance.
+
+The production menu restarted with 13 app entries and boot-hook readiness.
+Config.json, favourites.json, the vendor engine, runrs and boot hook retained
+their previous hashes; all installed launcher payload hashes verified.
+The drive was left unmounted and safe to remove. Physical finger/panel input
+for these new browser actions and power-cycle persistence remain unverified.

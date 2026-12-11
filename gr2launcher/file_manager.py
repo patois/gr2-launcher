@@ -53,19 +53,21 @@ class FileManager:
     def catalog(self):
         volumes=[]
         for path,source in self.roots():
-            entries=[];error=''
+            entries=[];error='';warning=''
             try:
                 self.root(str(path))
+                if os.statvfs(path.parent).f_flag & getattr(os,'ST_NOEXEC',8):
+                    warning='Storage is mounted noexec; apps can be copied but may not launch here'
                 if path.exists():
                     for directory in sorted(path.iterdir())[:512]:
                         if directory.name.startswith('.') or directory.is_symlink() or not directory.is_dir():continue
                         try:
-                            app=read_manifest(directory,source)
+                            app=read_manifest(directory,source,require_executable=False)
                             entries.append(dict(folder=directory.name,name=app.name,id=app.id,error=''))
                         except (OSError,ValueError) as exc:
                             entries.append(dict(folder=directory.name,name=directory.name,id='',error=str(exc)))
             except (OSError,ValueError) as exc:error=str(exc)
-            volumes.append(dict(root=str(path),source=source,entries=entries,error=error))
+            volumes.append(dict(root=str(path),source=source,entries=entries,error=error,warning=warning))
         return volumes
 
     def start(self,message):
@@ -96,7 +98,7 @@ class FileManager:
             shutil.rmtree(source);os.sync()
             return 'Uninstalled '+folder
         if action not in ('install','move'):raise ValueError('Unknown file operation')
-        read_manifest(source,'Storage')
+        read_manifest(source,'Storage',require_executable=False)
         target=self.root(message.get('target',''))
         if target==root:raise ValueError('Choose another storage volume')
         target_token=self.token(target)
@@ -104,10 +106,10 @@ class FileManager:
         target.mkdir(exist_ok=True)
         destination=target/folder
         if destination.exists() or destination.is_symlink():raise ValueError('Destination folder already exists')
-        identity=read_manifest(source,'Storage').id
+        identity=read_manifest(source,'Storage',require_executable=False).id
         for child in target.iterdir():
             if (child/'gr2-app.json').is_file():
-                try:other=read_manifest(child,'Storage')
+                try:other=read_manifest(child,'Storage',require_executable=False)
                 except (OSError,ValueError):continue
                 if other.id==identity:raise ValueError('This app ID is already installed on the destination')
         temporary=Path(tempfile.mkdtemp(prefix='.install-',dir=target))
@@ -126,7 +128,7 @@ class FileManager:
             if self.fingerprint(temporary)!=original or self.fingerprint(source)!=original:
                 raise ValueError('App changed or copy verification failed; source retained')
             self.relocate(temporary,source,destination)
-            read_manifest(temporary,'Storage')
+            read_manifest(temporary,'Storage',require_executable=False)
             # Flush before publishing, and before removing the source of a move.
             os.sync()
             if self.token(root)!=before or self.token(target)!=target_token:
@@ -162,6 +164,9 @@ class FileManager:
         manifest=temporary/'gr2-app.json'
         data=json.loads(manifest.read_text())
         def path(value,relative=False):
+            if not relative and value.startswith('-') and '=' in value:
+                option,argument=value.split('=',1)
+                return option+'='+path(argument)
             if value==str(source) or value.startswith(str(source)+'/'):
                 suffix=Path(value).relative_to(source)
                 return str(suffix) if relative else str(destination/suffix)
