@@ -372,3 +372,42 @@ Config.json, favourites.json, the vendor engine, runrs and boot hook retained
 their previous hashes; all installed launcher payload hashes verified.
 The drive was left unmounted and safe to remove. Physical finger/panel input
 for these new browser actions and power-cycle persistence remain unverified.
+
+2026-12-11 Tools overview on the physical instrument:
+---------------------------------------------------
+The committed Tools overview source passed all 110 automated tests on the
+physical GR-2's ARM64 Linux/Python environment without skips (20.402 seconds).
+A second run using the installed multitouch integration and its four existing
+additional tests passed all 114 tests without skips (20.463 seconds).
+Automated input fixtures remain synthetic; running them on the instrument
+alone does not establish physical finger or encoder acceptance.
+
+Backed up the installed launcher and updated the Tools UI, screen-check label,
+system statistics module, supervisor configuration message and README. The
+existing app multitouch integration was retained. Installed payload hashes
+verified, and config.json, favourites.json, runrs, ursengine and the boot hook
+retained their previous hashes. No app installation, deletion, move or eject
+operation was performed.
+
+The actual KMSDRM renderer reported 1024x600. Readback images of the overview,
+Input Check, Screen Check and live App File Manager were captured. The overview
+image was inspected: all three tool buttons, CPU/RAM indicators, uptime, kernel
+version and mounted internal storage fit within the screen. No USB filesystem
+was mounted, and the panel correctly reported that state. The live Linux
+counter reader returned CPU, used/total RAM, uptime and internal free space.
+A temporary one-core CPU workload raised the reported CPU percentage.
+
+An isolated display session opened the physical panel and touchscreen
+exclusively and sampled all five real ADC channels, then released its devices.
+Software-supplied touch-coordinate, OP-turn, PLAY-release and OP-push-release
+events drove the actual UI through all three tool pages, back to Tools and
+then apps without selecting an application. These checks cover rendering and
+UI event handling on the instrument, rather than actual fingers or knob turns.
+
+The production service restarted and the firmware hook acknowledged readiness
+with 13 app entries. A software-injected tap through the real touchscreen event
+path opened the overview in the running supervised launcher. The saved boot
+countdown configuration was restored byte-for-byte; this running menu session
+has no active countdown. The menu was left on Tools for the owner's physical
+finger and panel check. That confirmation and power-cycle persistence for this
+update remain pending.
