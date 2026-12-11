@@ -262,3 +262,31 @@ saved configuration was restored exactly and all installed hashes verified.
 The boot hook acknowledged readiness with 13 app entries. The fixed menu was
 left running for the owner's physical recheck of placement, stars and the
 CONFIRM/CANCEL controls; that recheck remains pending confirmation.
+
+2026-12-11 Five-contact Screen Test:
+-----------------------------------
+Queried ABS_MT_SLOT on the physical Goodix touchscreen: minimum 0, maximum 4,
+confirming a capacity of five simultaneous contacts. The test previously used
+only the launcher's single-pointer navigation stream. Tools now receives the
+independent tracking-ID stream and the reported contact capacity.
+
+The touch pattern shows independently coloured/numbered markers, coordinates
+and bounded trails, plus current and peak counts. Releasing the first finger
+does not stop the remaining fingers from moving. A multi-finger gesture cannot
+activate a navigation button. The normal launcher retains single-pointer
+navigation. Dropped input cancels every marker, including when a resync occurs
+in the same read batch.
+
+PASS: all 92 automated tests on the physical instrument, no skips (19.429s).
+New regressions cover five independent contacts, releases and reuse, bounded
+trails, dropped input, capacity display and UI contact routing. The five-point
+preview was rendered with SDL and inspected. Synthetic contact tests do not
+by themselves establish simultaneous physical-finger acceptance.
+
+Backed up and updated four runtime modules and the README. Existing saved
+favourites/order and configuration were preserved and all installed hashes
+verified. The boot hook acknowledged readiness with 13 app entries. The
+updated menu was checked with five physical fingers: the owner confirmed
+five coloured markers and TOUCHES 5 / 5. A concurrent read-only query of the
+driver tracking slots independently observed five simultaneous contacts.
+This validates five-finger display/registration on the physical instrument.

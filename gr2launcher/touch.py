@@ -63,6 +63,49 @@ class Contacts:
         return []
 
 
+
+class MultiContacts(Contacts):
+    """Independent tracking IDs for diagnostics and opt-in application feeds."""
+    def __init__(self, mt, ranges, rotation):
+        super().__init__(mt, ranges, rotation)
+        self.active = {}
+
+    def feed(self, kind, code, value):
+        if kind == 0 and code == 3:
+            events = [('cancel', ident, *point) for ident, point in self.active.values()]
+            self.active = {}; self.slots = {}; self.blocked = True; self.dropped = True
+            return events
+        if self.dropped:
+            if kind == 0 and code == 0: self.dropped = False
+            return []
+        if kind == 3 and code == 47:
+            if not 0 <= value < 256: raise ValueError('Invalid touchscreen slot')
+            self.slot = value
+        slot = self.slots.setdefault(self.slot if self.mt else 0, dict(id=-1, x=None, y=None))
+        if kind == 3:
+            if code == 57 and self.mt:
+                slot['id'] = value
+            elif code == (53 if self.mt else 0): slot['x'] = value
+            elif code == (54 if self.mt else 1): slot['y'] = value
+        elif kind == 1 and code == 330 and not self.mt: slot['id'] = 0 if value else -1
+        if kind != 0 or code != 0: return []
+        contacts = {i: c for i, c in self.slots.items() if c['id'] >= 0}
+        if self.blocked:
+            if not contacts: self.blocked = False
+            return []
+        current = {i: (c['id'], self.point(c)) for i, c in contacts.items()
+                   if c['x'] is not None and c['y'] is not None}
+        events = []
+        for i, (ident, point) in self.active.items():
+            if i not in current or current[i][0] != ident: events.append(('up', ident, *point))
+        for i, (ident, point) in current.items():
+            old = self.active.get(i)
+            if old is None or old[0] != ident: events.append(('down', ident, *point))
+            elif old[1] != point: events.append(('move', ident, *point))
+        self.active = current
+        return events
+
+
 def abs_info(fd,code):
     data=bytearray(24);fcntl.ioctl(fd,0x80184540+code,data,True)
     return struct.unpack('=6i',data)
@@ -70,7 +113,7 @@ def abs_info(fd,code):
 
 class Touch:
     def __init__(self,rotation=0,device='auto'):
-        self.fd=None;self.grabbed=False;self.mapper=None;self.buffer=b''
+        self.fd=None;self.grabbed=False;self.capacity=0;self.mapper=None;self.multi_mapper=None;self.contact_events=[];self.buffer=b''
         candidates=[]
         if device=='off':return
         for path in sorted(Path('/sys/class/input').glob('event*')):
@@ -95,6 +138,7 @@ class Touch:
             if any(high<=low for low,high in ranges):raise ValueError('Invalid touch axis ranges')
             fcntl.ioctl(self.fd,0x40044590,1);self.grabbed=True
             self.mapper=Contacts(mt,ranges,rotation)
+            self.multi_mapper=MultiContacts(mt,ranges,rotation)
             self.resync()
             print('gr2-launcher: touchscreen '+name+' '+str(ranges),flush=True)
         except BaseException:self.close();raise
@@ -105,6 +149,7 @@ class Touch:
         if mapper.mt:
             info=abs_info(self.fd,47);count=info[2]+1
             if not 1<=count<=256:raise ValueError('Invalid touch slot count')
+            self.capacity=count
             mapper.slot=info[0];values={}
             for code in (57,53,54):
                 data=bytearray(struct.pack('=i',code)+bytes(4*count))
@@ -112,12 +157,27 @@ class Touch:
                 values[code]=struct.unpack('='+str(count)+'i',data[4:])
             mapper.slots={i:dict(id=values[57][i],x=values[53][i],y=values[54][i]) for i in range(count)}
         else:
+            self.capacity=1
             data=bytearray(96);fcntl.ioctl(self.fd,(2<<30)|(len(data)<<16)|(ord('E')<<8)|0x18,data,True)
             mapper.slots={0:dict(id=0 if data[330//8]&(1<<(330%8)) else -1,
                                  x=abs_info(self.fd,0)[0],y=abs_info(self.fd,1)[0])}
         mapper.blocked=any(c['id']>=0 for c in mapper.slots.values())
+        self.reset_contacts()
+
+    def reset_contacts(self):
+        if self.multi_mapper is None: return
+        self.multi_mapper.slots = {i: dict(c) for i, c in self.mapper.slots.items()}
+        self.multi_mapper.slot = self.mapper.slot
+        self.multi_mapper.blocked = any(c['id'] >= 0 for c in self.mapper.slots.values())
+        self.multi_mapper.active = {}
+        self.contact_events = []
+
+    def poll_contacts(self):
+        events, self.contact_events = self.contact_events, []
+        return events
 
     def poll(self):
+        self.contact_events = []
         if self.fd is None:return []
         result=[]
         # Bound each poll so floods cannot starve the hardware recovery chord.
@@ -128,8 +188,10 @@ class Touch:
         while len(self.buffer)>=EVENT.size:
             _,_,kind,code,value=EVENT.unpack(self.buffer[:EVENT.size]);self.buffer=self.buffer[EVENT.size:]
             result+=self.mapper.feed(kind,code,value)
+            self.contact_events+=self.multi_mapper.feed(kind,code,value)
             if kind==0 and code==0 and getattr(self,'resync_pending',False):
-                self.resync();self.resync_pending=False
+                pending=self.contact_events
+                self.resync();self.contact_events=pending;self.resync_pending=False
             if kind==0 and code==3:self.resync_pending=True
         return result
 

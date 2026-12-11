@@ -135,8 +135,11 @@ build.py, tests/                 Verified bundle and automated checks
 Tools opens via its screen button, the final OP menu entry, or keyboard T.
 It is separate from application discovery and does not create an app entry.
 Tap SCREEN TEST in Tools for colour bars, full-screen black/white/red/green/
-blue fields, grayscale steps, a grid/border pattern and a touch crosshair with
-position and a short trail. Turn OP or release PLAY/OP push to change patterns.
+blue fields, grayscale steps, a grid/border pattern and a multitouch view with
+a numbered marker, colour, coordinates and trail for each finger. The view
+shows the current contact count, reported capacity and peak count; the
+instrument reports five contacts. Turn OP or release PLAY/OP push to change
+patterns.
 Tap the left third for the previous pattern, or elsewhere for the next.
 On the touch pattern, drag to inspect alignment and use PREV/NEXT to change.
 The top-right TOOLS area returns to input diagnostics on every pattern, even

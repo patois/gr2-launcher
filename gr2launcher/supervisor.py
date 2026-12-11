@@ -127,7 +127,7 @@ def run(config,root):
             channel=Channel(a)
             channel.send(dict(type='preferences',error=favourites.error))
             channel.send(dict(type='config',countdown_seconds=config['countdown_seconds'] if first_menu else 0,
-                              touch_rotation=0))
+                              touch_rotation=0,contact_capacity=getattr(touch,'capacity',1)))
             started=last_ui=time.monotonic();last_ping=0;last_scan=0
             apps={};previous=None;ready=False;selection=None;tools=False;arrangement=None
             analog={};last_adc=last_analog=0
@@ -179,6 +179,7 @@ def run(config,root):
                         if arrangement is not None:
                             arrangement=None;previous=None;last_scan=0
                         tools=bool(msg.get('enabled'))
+                        if tools and hasattr(touch,'reset_contacts'):touch.reset_contacts()
                         if tools and adc is None and config['platform']=='hardware':adc=PanelADC()
                         elif not tools and adc:adc.close();adc=None
                     elif kind not in ('ready','ping'):raise RuntimeError('Unexpected menu message')
@@ -194,7 +195,10 @@ def run(config,root):
                         if not value:
                             if name in ('PLAY','OP_PUSH'):channel.send(dict(type='activate'))
                             elif name=='PRESET':selection='stock'
-                for kind,x,y in touch.poll():
+                pointer_events=touch.poll()
+                if tools and hasattr(touch,'poll_contacts'):
+                    for event in touch.poll_contacts():channel.send(dict(type='touch_contact',event=event))
+                for kind,x,y in pointer_events:
                     channel.send(dict(type='touch',event=(kind,x,y)))
                 if adc and now-last_adc>=.005:
                     sample=adc.read();last_adc=now

@@ -22,7 +22,7 @@ class Menu:
         self.contact_start=None;self.star_contact=None;self.edge=None;self.edge_at=0
         self.deadline=time.monotonic()+countdown if countdown else None
         self.rotation=0;self.warning_count=0
-        self.tools=False;self.screen=None;self.buttons={};self.turns={};self.analog={};self.last_input=''
+        self.tools=False;self.screen=None;self.contact_capacity=1;self.buttons={};self.turns={};self.analog={};self.last_input=''
 
     def interact(self):self.deadline=None
 
@@ -282,7 +282,7 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                     menu.update(menu.arrange_original or []);menu.toggle_arrange()
                 return None
             if identity['type']=='screen-test':
-                menu.screen=ScreenTest() if identity['enabled'] else None
+                menu.screen=ScreenTest(menu.contact_capacity) if identity['enabled'] else None
                 menu.interact();menu.cancel_drag();return None
             if connection:send(identity)
             else:
@@ -321,6 +321,7 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                         if menu.arrange and not msg['enabled']:menu.toggle_arrange()
                     elif kind=='config':
                         menu.rotation=msg['touch_rotation']
+                        menu.contact_capacity=msg.get('contact_capacity',1)
                         menu.deadline=now+msg['countdown_seconds'] if msg['countdown_seconds'] else None
                     elif kind=='move' and not menu.tools:menu.move(msg['delta'])
                     elif kind=='activate' and not menu.tools:
@@ -337,6 +338,10 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                     elif kind=='panel' and demo:
                         event,name,value=msg['event']
                         note=str(name)+' '+('DOWN' if value else 'UP') if event=='button' else str(name)+' '+str(value)
+                    elif kind=='touch_contact' and menu.tools and menu.screen:
+                        event,identity,x,y=msg['event']
+                        result=menu.screen.multi_contact(event,identity,*menu.coordinates(x,y))
+                        if result is not None and choose(result) is not None:return 0
                     elif kind=='touch' and not demo:
                         result=menu.contact(*msg['event'])
                         if result is not None and choose(result) is not None:return 0
