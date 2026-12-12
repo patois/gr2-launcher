@@ -8,11 +8,15 @@ import time
 EVENT=struct.Struct('@llHHi')
 
 
-def transform(x,y,rotation):
+def transform_precise(x,y,rotation):
     if rotation==90:x,y=y,1-x
     elif rotation==180:x,y=1-x,1-y
     elif rotation==270:x,y=1-y,x
-    return round(max(0,min(1,x))*1023),round(max(0,min(1,y))*599)
+    return max(0,min(1,x))*1023,max(0,min(1,y))*599
+
+
+def transform(x,y,rotation):
+    return tuple(round(v) for v in transform_precise(x,y,rotation))
 
 
 class Contacts:
@@ -25,6 +29,10 @@ class Contacts:
     def point(self,contact):
         return transform(*[(contact[key]-low)/(high-low)
                            for key,(low,high) in zip(('x','y'),self.ranges)],self.rotation)
+
+    def precise_point(self,contact):
+        return transform_precise(*[(contact[key]-low)/(high-low)
+                                   for key,(low,high) in zip(('x','y'),self.ranges)],self.rotation)
 
     def feed(self,kind,code,value):
         if kind==0 and code==3:
@@ -69,11 +77,14 @@ class MultiContacts(Contacts):
     """Independent tracking IDs for diagnostics and opt-in application feeds."""
     def __init__(self, mt, ranges, rotation):
         super().__init__(mt, ranges, rotation)
-        self.active = {}
+        self.active = {}; self.precise_active = {}; self.precise_events = []
 
     def feed(self, kind, code, value):
+        self.precise_events = []
         if kind == 0 and code == 3:
             events = [('cancel', ident, *point) for ident, point in self.active.values()]
+            self.precise_events = [point for ident, point in self.precise_active.values()]
+            self.precise_active = {}
             self.active = {}; self.slots = {}; self.blocked = True; self.dropped = True
             return events
         if self.dropped:
@@ -96,14 +107,19 @@ class MultiContacts(Contacts):
             return []
         current = {i: (c['id'], self.point(c)) for i, c in contacts.items()
                    if c['x'] is not None and c['y'] is not None}
+        precise = {i: (c['id'], self.precise_point(c)) for i,c in contacts.items()
+                   if c['x'] is not None and c['y'] is not None}
         events = []
         for i, (ident, point) in self.active.items():
-            if i not in current or current[i][0] != ident: events.append(('up', ident, *point))
+            if i not in current or current[i][0] != ident:
+                events.append(('up', ident, *point)); self.precise_events.append(self.precise_active[i][1])
         for i, (ident, point) in current.items():
             old = self.active.get(i)
-            if old is None or old[0] != ident: events.append(('down', ident, *point))
-            elif old[1] != point: events.append(('move', ident, *point))
-        self.active = current
+            if old is None or old[0] != ident:
+                events.append(('down', ident, *point)); self.precise_events.append(precise[i][1])
+            elif old[1] != point:
+                events.append(('move', ident, *point)); self.precise_events.append(precise[i][1])
+        self.active = current; self.precise_active = precise
         return events
 
 
@@ -114,7 +130,7 @@ def abs_info(fd,code):
 
 class Touch:
     def __init__(self,rotation=0,device='auto'):
-        self.fd=None;self.grabbed=False;self.capacity=0;self.mapper=None;self.multi_mapper=None;self.contact_events=[];self.contact_timed=[];self.buffer=b'';self.clock_offset=0
+        self.fd=None;self.grabbed=False;self.capacity=0;self.mapper=None;self.multi_mapper=None;self.contact_events=[];self.contact_timed=[];self.contact_precise=[];self.buffer=b'';self.clock_offset=0
         candidates=[]
         if device=='off':return
         for path in sorted(Path('/sys/class/input').glob('event*')):
@@ -174,24 +190,30 @@ class Touch:
         self.multi_mapper.slots = {i: dict(c) for i, c in self.mapper.slots.items()}
         self.multi_mapper.slot = self.mapper.slot
         self.multi_mapper.blocked = any(c['id'] >= 0 for c in self.mapper.slots.values())
-        self.multi_mapper.active = {}
+        self.multi_mapper.active = {}; self.multi_mapper.precise_active = {}; self.multi_mapper.precise_events = []
         self.contact_events = []
-        self.contact_timed = []
+        self.contact_timed = []; self.contact_precise = []
 
     def poll_contacts(self):
         events, self.contact_events = self.contact_events, []
-        self.contact_timed = []
+        self.contact_timed = []; self.contact_precise = []
         return events
 
     def poll_timed_contacts(self):
         """Contact frames with source timestamps in monotonic seconds."""
         events, self.contact_timed = self.contact_timed, []
-        self.contact_events = []
+        self.contact_events = []; self.contact_precise = []
+        return events
+
+    def poll_precise_contacts(self):
+        """Source-timed frames plus unrounded display coordinates, per contact."""
+        events, self.contact_precise = self.contact_precise, []
+        self.contact_events = []; self.contact_timed = []
         return events
 
     def poll(self):
         self.contact_events = []
-        self.contact_timed = []
+        self.contact_timed = []; self.contact_precise = []
         if self.fd is None:return []
         result=[]
         # Bound each poll so floods cannot starve the hardware recovery chord.
@@ -206,9 +228,10 @@ class Touch:
             self.contact_events+=contacts
             stamp=seconds+microseconds/1e6+self.clock_offset
             self.contact_timed.extend((event,stamp) for event in contacts)
+            self.contact_precise.extend((event,stamp,point) for event,point in zip(contacts,self.multi_mapper.precise_events))
             if kind==0 and code==0 and getattr(self,'resync_pending',False):
-                pending=self.contact_events;timed=self.contact_timed
-                self.resync();self.contact_events=pending;self.contact_timed=timed;self.resync_pending=False
+                pending=self.contact_events;timed=self.contact_timed;precise=self.contact_precise
+                self.resync();self.contact_events=pending;self.contact_timed=timed;self.contact_precise=precise;self.resync_pending=False
             if kind==0 and code==3:self.resync_pending=True
         return result
 

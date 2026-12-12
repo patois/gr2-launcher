@@ -482,3 +482,18 @@ launcher config.json and favourites.json were preserved byte-for-byte. The
 launcher was restarted, readiness was observed, and Cutglass was opened through
 normal supervision. This verifies installation and startup, not scratch feel,
 end-to-end latency or full physical touch acceptance for the new app.
+
+2026-12-12: performance contact coordinate fractions
+The optional multitouch feed now includes unrounded transformed source
+coordinates alongside legacy integer event coordinates and source timestamps.
+Host validation passes 147 tests with 13 platform skips; Debian 12 ARM64
+validation passes the same suite with two platform skips. New checks cover
+queued source fractions, independent contact releases, cancellation, rotation
+and bounds. The legacy event tuple and single-contact mapping remain intact.
+
+The tested integration files were installed on the physical GR-2 with their
+checksums verified. Configuration and favourites were preserved; Cutglass
+reopened on its saved USB source. A subsequent sampled run reported about
+59.94 fps, no audio xruns and no post-protection clips. No real contact had
+yet arrived in that sample, so physical receipt/feel of the new fraction field
+is not established by this installation check.

@@ -142,3 +142,10 @@ when the reader opens. Independent contacts from one frame share its timestamp.
 Consumers should preserve this value through queues and use it to estimate
 motion, rather than UI arrival time. Older launcher versions omit this field;
 applications should make any fallback explicit when timing fidelity matters.
+
+Multitouch messages may also include precise: [x, y], the display-space
+coordinates before integer rounding. They retain the source axis fractions,
+clamping and rotation; they do not increase sensor resolution or predict motion.
+Use them for continuous performance gestures while keeping event coordinates for
+legacy hit regions. Release/cancel messages retain that contact’s last precise
+position. Treat absence as an older feed and fall back to event coordinates.
