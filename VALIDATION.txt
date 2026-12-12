@@ -474,3 +474,11 @@ cancellation handling and avoid duplicate delivery across the two poll APIs.
 The Linux automated suite passed 145 checks with two optional integration
 skips. This change has not been installed or validated on the physical GR-2;
 no timing, latency or performance acceptance is claimed.
+
+2026-12-12 — physical installation of source-frame touch timestamps
+The source build and all 145 automated tests passed on the physical GR-2
+without skips (20.298 seconds). Verified timing-source payloads were installed;
+launcher config.json and favourites.json were preserved byte-for-byte. The
+launcher was restarted, readiness was observed, and Cutglass was opened through
+normal supervision. This verifies installation and startup, not scratch feel,
+end-to-end latency or full physical touch acceptance for the new app.
