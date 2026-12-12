@@ -23,21 +23,27 @@ or upstream parameter has been physically validated.
 
 Do not change existing adapters by replacing one global percentage with another.
 The shared API-2 `Acceleration` contract remains compatible. The optional
-`StepResponse` capability (`STEP_API_VERSION = 1`) provides a separate policy:
+`StepResponse` capability (`STEP_API_VERSION = 2`) provides a separate policy:
 
-- A stepped parameter supplies its native step and range. Each actual detent
-  advances one step; velocity never increases that count. A batched delta of
-  N represents N actual detents.
-- Shift accumulates half-detents for stepped parameters, emitting only legal
-  full steps. External value/range changes resynchronize the remainder, and
-  clamping discards outward travel.
-- A continuous parameter supplies an explicit fine increment in its own units.
-  Shift halves it. A continuous parameter has no smallest native quantum, so
-  this increment is an application decision, not a discovered native step.
+- A stepped parameter supplies its native step and range. Without acceleration,
+  each detent advances one step. With acceleration, `values()` emits every legal
+  intermediate step in order; an adapter must consume the entire sequence.
+- Continuous parameters supply fine increments in their own units. They have no
+  smallest native quantum. The accelerated path emits one ordered target per
+  actual hardware detent, including coalesced counts, using the canonical speed
+  curve. Fast travel defaults to 2% of that parameter's range per detent.
+- Acceleration is explicitly opt-in. The existing API-2 speed curve builds over
+  100 ms and responds to original event timestamps. It scales between the fine
+  base increment and the configured fast travel, rather than dropping input.
+- Shift disables acceleration. For stepped parameters it accumulates half-detents
+  and emits only legal full steps. Mode changes, reversal, external edits and
+  clamping clear incompatible remainder/speed state.
 - Touch, reset and focus/page changes reset response state. Discrete browser,
   pattern and instrument navigation stays outside continuous acceleration.
 - No deferred movement is queued after a turn. A display can still omit
-  intermediate frames during fast input; that does not represent extra detents.
+  intermediate frames during fast input; that does not represent lost detents.
+- `adjust()` returns the final absolute target for integrations that support it;
+  adapters requiring all intermediate discrete updates must use `values()`.
 
 Audio Station adopts this opt-in path first. Its fallback contains the complete
 licensed shared implementation, so older launchers remain compatible. Other

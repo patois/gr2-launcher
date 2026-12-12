@@ -80,47 +80,77 @@ class MidiCCResponse:
         return round(self.values[controller])
 
 
-STEP_API_VERSION = 1
+STEP_API_VERSION = 2
 
 
 class StepResponse:
-    """Explicit parameter-unit steps, without velocity multiplying detents.
+    """Fine increments with optional speed response and no dropped detents.
 
-    Callers supply the native step for quantized parameters, or a chosen fine
-    increment for continuous ones. A batched delta represents that many actual
-    detents. Shift retains fractional detents for quantized values instead of
-    inventing unsupported half-step values. Existing API-2 acceleration remains
-    available to adapters which have not migrated to this opt-in contract.
+    Quantized motion emits each legal intermediate value through values().
+    Continuous motion emits one value per actual hardware detent. adjust() is
+    the convenience form for integrations accepting a final absolute target.
+    Existing adapters remain unaccelerated unless they opt in explicitly.
     """
-    def __init__(self):
+    def __init__(self, clock=time.monotonic, accelerated=False, fast_travel=.02):
+        if not math.isfinite(fast_travel) or not 0 < fast_travel <= 1:
+            raise ValueError('Invalid accelerated travel')
         self.history = {}
+        self.acceleration = Acceleration(clock)
+        self.accelerated = accelerated
+        self.fast_travel = fast_travel
 
     def reset(self, name=None):
         if name is None:
             self.history.clear()
+            self.acceleration.history.clear()
         else:
             self.history.pop(name, None)
+            self.acceleration.history.pop(name, None)
 
-    def adjust(self, name, value, delta, step, low, high, fine=False,
+    def values(self, name, value, delta, step, low, high, fine=False,
                quantized=False, timestamp=None):
         if (type(delta) is not int or not all(math.isfinite(x) for x in (value,step,low,high))
                 or step <= 0 or high <= low):
             raise ValueError('Invalid native encoder step or range')
         value = max(low, min(high, float(value)))
-        motion = delta * (FINE_SCALE if fine else 1.0)
-        signature = (step, low, high, bool(quantized))
+        signature = (step, low, high, bool(quantized), bool(fine))
+        previous = self.history.get(name)
+        compatible = (previous and previous[1] == signature and
+                      math.isclose(previous[0],value,rel_tol=0,abs_tol=max(step*1e-6,1e-12)))
+        if previous and not compatible:
+            self.reset(name)
+        gain = 1.0
+        if self.accelerated:
+            speed = self.acceleration.gain(name,delta,fine,timestamp)
+            # Keep each parameter's slow fine increment. Fast turns approach
+            # the same fraction of its range, using the canonical speed curve.
+            maximum = max(1.0,(high-low)*self.fast_travel/step)
+            gain = 1 + (maximum-1)*(speed-1)/3
+        motion = delta * (FINE_SCALE if fine else 1.0) * gain
+        fraction = 0.0
         if quantized:
-            previous = self.history.get(name)
-            if previous and previous[0] == value and previous[1] == signature:
+            if compatible and (not delta or previous[3] == (1 if delta>0 else -1)):
                 motion += previous[2]
-            whole = math.trunc(motion)
-            fraction = motion - whole
-            desired = value + whole * step
+            count = math.trunc(motion)
+            fraction = motion-count
+            increment = step if count >= 0 else -step
         else:
-            fraction = 0.0
-            desired = value + motion * step
-        result = max(low, min(high, desired))
-        if desired != result or (result == low and motion < 0) or (result == high and motion > 0):
-            fraction = 0.0
-        self.history[name] = (result, signature, fraction)
-        return result
+            count = delta
+            increment = (FINE_SCALE if fine else 1.0)*gain*step*(1 if delta>=0 else -1)
+        result = value
+        emitted = []
+        for _ in range(abs(count)):
+            target = max(low,min(high,result+increment))
+            if target == result:
+                fraction = 0.0
+                break
+            result = target
+            emitted.append(result)
+        if (result == low and motion < 0) or (result == high and motion > 0):fraction = 0.0
+        self.history[name] = (result,signature,fraction,1 if delta>0 else -1 if delta<0 else 0)
+        return tuple(emitted)
+
+    def adjust(self, name, value, delta, step, low, high, fine=False,
+               quantized=False, timestamp=None):
+        emitted = self.values(name,value,delta,step,low,high,fine,quantized,timestamp)
+        return emitted[-1] if emitted else max(low,min(high,float(value)))

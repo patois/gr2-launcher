@@ -127,3 +127,37 @@ class NativeStepTests(unittest.TestCase):
         self.assertAlmostEqual(value,.5)
         self.assertAlmostEqual(response.adjust('other',0,5,.1,-20,40),value)
         self.assertAlmostEqual(response.adjust('gain',value,1,.1,-20,40,fine=True),.55)
+
+
+class AcceleratedStepTests(unittest.TestCase):
+    def test_accelerated_quantized_motion_emits_all_native_intermediate_values(self):
+        from gr2launcher.encoder_response import StepResponse
+        response=StepResponse(accelerated=True);value=100
+        counts=[]
+        for i in range(25):
+            emitted=response.values('filter',value,1,1,0,1000,timestamp=i*.02,quantized=True)
+            for new in emitted:
+                self.assertEqual(new-value,1)
+                value=new
+            counts.append(len(emitted))
+        self.assertEqual(counts[0],1)
+        self.assertGreater(counts[-1],1)
+        self.assertLessEqual(max(counts),20)
+        self.assertEqual(response.values('filter',value,-1,1,0,1000,timestamp=.51,quantized=True),(value-1,))
+
+    def test_fine_pause_and_external_change_restore_base_precision(self):
+        from gr2launcher.encoder_response import StepResponse
+        response=StepResponse(accelerated=True);value=0
+        for i in range(20):value=response.adjust('gain',value,1,.005,-1,2,timestamp=i*.02)
+        before=value;value=response.adjust('gain',value,1,.005,-1,2,timestamp=.4,fine=True)
+        self.assertAlmostEqual(value-before,.0025)
+        before=value;value=response.adjust('gain',value,1,.005,-1,2,timestamp=2)
+        self.assertAlmostEqual(value-before,.005)
+        self.assertAlmostEqual(response.adjust('gain',0,1,.005,-1,2,timestamp=2.01),.005)
+
+    def test_continuous_batched_counts_keep_each_actual_detent(self):
+        from gr2launcher.encoder_response import StepResponse
+        response=StepResponse(accelerated=True)
+        self.assertEqual(response.values('cursor',0,4,.1,0,1),(.1,.2,.30000000000000004,.4))
+        response.adjust('cursor',.99,10,.1,0,1,timestamp=.01)
+        self.assertAlmostEqual(response.adjust('cursor',1,-1,.1,0,1,timestamp=.02),.9)
