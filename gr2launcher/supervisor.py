@@ -215,7 +215,7 @@ def run(config,root):
                             elif name=='PRESET':selection='stock'
                 pointer_events=touch.poll()
                 if tools and hasattr(touch,'poll_contacts'):
-                    for event,stamp,precise in touch.poll_precise_contacts():channel.send(dict(type='touch_contact',event=event,timestamp=stamp,precise=precise))
+                    for event,stamp,precise in touch.poll_precise_contacts():channel.send(dict(type='touch_contact',event=event,timestamp=stamp,precise=precise,quantum=getattr(touch,'contact_quantum',None)))
                 for kind,x,y in pointer_events:
                     channel.send(dict(type='touch',event=(kind,x,y)))
                 if adc and now-last_adc>=.005:
@@ -276,7 +276,7 @@ def run(config,root):
                     bridge.pointer(event)
                     if channel and not getattr(app,'input_multitouch',False):channel.send(dict(type='touch',event=event))
                 if channel and getattr(app,'input_multitouch',False):
-                    for event,stamp,precise in touch.poll_precise_contacts():channel.send(dict(type='touch_contact',event=event,timestamp=stamp,precise=precise))
+                    for event,stamp,precise in touch.poll_precise_contacts():channel.send(dict(type='touch_contact',event=event,timestamp=stamp,precise=precise,quantum=getattr(touch,'contact_quantum',None)))
                 if adc and now-last_adc>=.002:
                     sample=adc.read();last_adc=now
                     if volume:volume.sample(sample)

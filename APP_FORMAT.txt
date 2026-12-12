@@ -149,3 +149,11 @@ clamping and rotation; they do not increase sensor resolution or predict motion.
 Use them for continuous performance gestures while keeping event coordinates for
 legacy hit regions. Release/cancel messages retain that contact’s last precise
 position. Treat absence as an older feed and fall back to event coordinates.
+
+A touch_contact message may include quantum: [dx, dy], the positive display-
+coordinate width of one encoded source-axis count, after rotation. This is
+computed from the actual axis ranges, not the panel's physical dimensions.
+It describes coordinate quantization, not touch accuracy or jitter. Combined
+with precise coordinates and a calibrated geometry, a consumer can estimate
+its measurement-cell bounds. Absence/null means that grid metadata is unknown;
+do not assume a sensor resolution or reinterpret the legacy event positions.

@@ -30,6 +30,16 @@ class Contacts:
         return transform(*[(contact[key]-low)/(high-low)
                            for key,(low,high) in zip(('x','y'),self.ranges)],self.rotation)
 
+    @property
+    def quantum(self):
+        """One source count in display coordinates, with rotation applied.
+
+        This describes the encoded grid, not the sensor's physical accuracy.
+        """
+        spans=[high-low for low,high in self.ranges]
+        if self.rotation in (90,270):spans.reverse()
+        return 1023/spans[0],599/spans[1]
+
     def precise_point(self,contact):
         return transform_precise(*[(contact[key]-low)/(high-low)
                                    for key,(low,high) in zip(('x','y'),self.ranges)],self.rotation)
@@ -204,6 +214,10 @@ class Touch:
         events, self.contact_timed = self.contact_timed, []
         self.contact_events = []; self.contact_precise = []
         return events
+
+    @property
+    def contact_quantum(self):
+        return self.multi_mapper.quantum if self.multi_mapper is not None else None
 
     def poll_precise_contacts(self):
         """Source-timed frames plus unrounded display coordinates, per contact."""

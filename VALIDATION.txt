@@ -497,3 +497,17 @@ reopened on its saved USB source. A subsequent sampled run reported about
 59.94 fps, no audio xruns and no post-protection clips. No real contact had
 yet arrived in that sample, so physical receipt/feel of the new fraction field
 is not established by this installation check.
+
+2026-12-12: encoded touch-grid metadata
+The optional performance feed now reports the display-space width of one
+source count, derived from actual axis ranges with rotation applied. This
+quantity is not a measurement of touch accuracy, pressure, jitter or scan
+latency. Legacy event tuples, source timestamps and precise positions are
+unchanged. New checks cover nonzero axis minima, rotated ranges, single-axis
+mapping and absence of an opened device. The host suite passes 149 checks
+with 13 platform skips; Debian 12 ARM64 passes 149 with two skips. The verified
+source bundle was installed on the physical GR-2 and Cutglass reopened on its
+saved USB source. Sampler integration checks with injected grid metadata ran
+near 59.94 fps with zero reported xruns/clips and exercised native tracking.
+These injected messages bypassed the physical touch sensor; receipt of grid
+metadata from a real contact and manual gesture feel remain unverified.

@@ -49,3 +49,15 @@ class PreciseTests(unittest.TestCase):
             self.assertEqual(transform(123/799,234/479,rotation),tuple(round(v) for v in precise))
             bounded=transform_precise(-1,2,rotation)
             self.assertTrue(0<=bounded[0]<=1023 and 0<=bounded[1]<=599)
+
+class QuantumTests(unittest.TestCase):
+    def test_grid_size_follows_ranges_and_rotation(self):
+        for rotation in (0,90,180,270):
+            c=Contacts(True,[(10,809),(-20,459)],rotation)
+            spans=(479,799) if rotation in (90,270) else (799,479)
+            self.assertEqual(c.quantum,(1023/spans[0],599/spans[1]))
+        self.assertEqual(Contacts(False,[(0,1023),(0,599)],0).quantum,(1,1))
+    def test_no_device_has_no_grid_metadata(self):
+        touch=Touch(device='off');self.assertIsNone(touch.contact_quantum)
+        touch.multi_mapper=MultiContacts(True,[(0,799),(0,479)],90)
+        self.assertEqual(touch.contact_quantum,(1023/479,599/799))
