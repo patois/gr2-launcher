@@ -302,3 +302,10 @@ physical cadence. Standalone/older-launcher feeds fall back to a local clock.
 The sync tool also copies the complete optional updater into each port's tools/
 update-encoder-response.py. Each port can package and install its control update
 without any other checkout; --check verifies both bundled code copies.
+
+Native-step precision is an opt-in API-2 capability: StepResponse with
+STEP_API_VERSION=1. It accepts explicit native steps or continuous fine increments
+without velocity multiplying detents. Existing Acceleration and MidiCCResponse
+adapters keep their behavior until migrated. ENCODER_RESPONSE.md records the
+cross-port inspection, resolution limits and migration requirements. The shared
+file alone cannot infer every application's native parameter grid.

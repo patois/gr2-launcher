@@ -78,3 +78,49 @@ class MidiCCResponse:
         self.values[controller] = max(0.0, min(127.0,
             self.values[controller] + delta * step * 127.0 * gain))
         return round(self.values[controller])
+
+
+STEP_API_VERSION = 1
+
+
+class StepResponse:
+    """Explicit parameter-unit steps, without velocity multiplying detents.
+
+    Callers supply the native step for quantized parameters, or a chosen fine
+    increment for continuous ones. A batched delta represents that many actual
+    detents. Shift retains fractional detents for quantized values instead of
+    inventing unsupported half-step values. Existing API-2 acceleration remains
+    available to adapters which have not migrated to this opt-in contract.
+    """
+    def __init__(self):
+        self.history = {}
+
+    def reset(self, name=None):
+        if name is None:
+            self.history.clear()
+        else:
+            self.history.pop(name, None)
+
+    def adjust(self, name, value, delta, step, low, high, fine=False,
+               quantized=False, timestamp=None):
+        if (type(delta) is not int or not all(math.isfinite(x) for x in (value,step,low,high))
+                or step <= 0 or high <= low):
+            raise ValueError('Invalid native encoder step or range')
+        value = max(low, min(high, float(value)))
+        motion = delta * (FINE_SCALE if fine else 1.0)
+        signature = (step, low, high, bool(quantized))
+        if quantized:
+            previous = self.history.get(name)
+            if previous and previous[0] == value and previous[1] == signature:
+                motion += previous[2]
+            whole = math.trunc(motion)
+            fraction = motion - whole
+            desired = value + whole * step
+        else:
+            fraction = 0.0
+            desired = value + motion * step
+        result = max(low, min(high, desired))
+        if desired != result or (result == low and motion < 0) or (result == high and motion > 0):
+            fraction = 0.0
+        self.history[name] = (result, signature, fraction)
+        return result

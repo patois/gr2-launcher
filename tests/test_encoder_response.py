@@ -96,3 +96,34 @@ class TimestampTransportTests(unittest.TestCase):
             channel.send(original)
         self.assertEqual(json.loads(channel.outgoing)['timestamp'],42.)
         self.assertNotIn('timestamp',original)
+
+
+class NativeStepTests(unittest.TestCase):
+    def test_fast_turns_do_not_multiply_native_steps(self):
+        from gr2launcher.encoder_response import StepResponse
+        response=StepResponse();value=20
+        for i in range(40):
+            new=response.adjust('cutoff',value,1,1,0,127,timestamp=i*.001,quantized=True)
+            self.assertEqual(new-value,1)
+            value=new
+        self.assertEqual(response.adjust('cutoff',value,-3,1,0,127,quantized=True),value-3)
+
+    def test_native_fine_steps_accumulate_and_external_edits_resync(self):
+        from gr2launcher.encoder_response import StepResponse
+        response=StepResponse()
+        self.assertEqual(response.adjust('mode',0,1,1,0,127,fine=True,quantized=True),0)
+        self.assertEqual(response.adjust('mode',0,1,1,0,127,fine=True,quantized=True),1)
+        self.assertEqual(response.adjust('mode',1,1,1,0,127,fine=True,quantized=True),1)
+        self.assertEqual(response.adjust('mode',20,1,1,0,127,fine=True,quantized=True),20)
+        self.assertEqual(response.adjust('mode',20,1,1,0,127,fine=True,quantized=True),21)
+        self.assertEqual(response.adjust('mode',127,20,1,0,127,quantized=True),127)
+        self.assertEqual(response.adjust('mode',127,-1,1,0,127,quantized=True),126)
+
+    def test_continuous_precision_is_explicit_and_batched_counts_match(self):
+        from gr2launcher.encoder_response import StepResponse
+        response=StepResponse()
+        value=0
+        for _ in range(5):value=response.adjust('gain',value,1,.1,-20,40)
+        self.assertAlmostEqual(value,.5)
+        self.assertAlmostEqual(response.adjust('other',0,5,.1,-20,40),value)
+        self.assertAlmostEqual(response.adjust('gain',value,1,.1,-20,40,fine=True),.55)
