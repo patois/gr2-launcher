@@ -465,3 +465,12 @@ The owner then confirmed on the physical instrument that right turns advance
 and left turns return to the previous item. This confirms file-browser OP
 direction; it does not extend physical acceptance to every other tool gesture
 or establish power-cycle persistence for this update.
+
+2026-12-12 — source-frame touch timestamps
+The optional multitouch feed now carries monotonic source-frame timestamps.
+The legacy contact tuple API is unchanged. Regression checks retain distinct
+queued frame times, convert the older realtime-clock fallback once, preserve
+cancellation handling and avoid duplicate delivery across the two poll APIs.
+The Linux automated suite passed 145 checks with two optional integration
+skips. This change has not been installed or validated on the physical GR-2;
+no timing, latency or performance acceptance is claimed.

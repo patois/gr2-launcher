@@ -132,3 +132,13 @@ notes associated with cancelled contacts and all held notes on exit.
 Opted-in apps receive touch_contact in place of legacy touch messages. Existing
 apps and the menu retain the single-contact gesture protocol. Physical input
 remains exclusively owned by the launcher; apps must not open the touchscreen.
+
+Touch timing for performance applications
+-----------------------------------------
+Multitouch messages include timestamp in monotonic seconds from the source
+input frame. The touchscreen reader requests the kernel monotonic clock;
+on older kernels it converts realtime event timestamps using an offset taken
+when the reader opens. Independent contacts from one frame share its timestamp.
+Consumers should preserve this value through queues and use it to estimate
+motion, rather than UI arrival time. Older launcher versions omit this field;
+applications should make any fallback explicit when timing fidelity matters.

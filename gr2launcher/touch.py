@@ -3,6 +3,7 @@ import fcntl
 import os
 from pathlib import Path
 import struct
+import time
 
 EVENT=struct.Struct('@llHHi')
 
@@ -113,7 +114,7 @@ def abs_info(fd,code):
 
 class Touch:
     def __init__(self,rotation=0,device='auto'):
-        self.fd=None;self.grabbed=False;self.capacity=0;self.mapper=None;self.multi_mapper=None;self.contact_events=[];self.buffer=b''
+        self.fd=None;self.grabbed=False;self.capacity=0;self.mapper=None;self.multi_mapper=None;self.contact_events=[];self.contact_timed=[];self.buffer=b'';self.clock_offset=0
         candidates=[]
         if device=='off':return
         for path in sorted(Path('/sys/class/input').glob('event*')):
@@ -134,6 +135,10 @@ class Touch:
         name,mt=candidates[0]
         try:
             self.fd=os.open('/dev/input/'+name,os.O_RDONLY|os.O_NONBLOCK|os.O_CLOEXEC)
+            try:
+                fcntl.ioctl(self.fd,0x400445a0,struct.pack('=i',time.CLOCK_MONOTONIC))
+            except OSError:
+                self.clock_offset=time.monotonic()-time.time()
             ranges=[abs_info(self.fd,c)[1:3] for c in ((53,54) if mt else (0,1))]
             if any(high<=low for low,high in ranges):raise ValueError('Invalid touch axis ranges')
             fcntl.ioctl(self.fd,0x40044590,1);self.grabbed=True
@@ -171,13 +176,22 @@ class Touch:
         self.multi_mapper.blocked = any(c['id'] >= 0 for c in self.mapper.slots.values())
         self.multi_mapper.active = {}
         self.contact_events = []
+        self.contact_timed = []
 
     def poll_contacts(self):
         events, self.contact_events = self.contact_events, []
+        self.contact_timed = []
+        return events
+
+    def poll_timed_contacts(self):
+        """Contact frames with source timestamps in monotonic seconds."""
+        events, self.contact_timed = self.contact_timed, []
+        self.contact_events = []
         return events
 
     def poll(self):
         self.contact_events = []
+        self.contact_timed = []
         if self.fd is None:return []
         result=[]
         # Bound each poll so floods cannot starve the hardware recovery chord.
@@ -186,12 +200,15 @@ class Touch:
         if not data:raise RuntimeError('Touchscreen disconnected')
         self.buffer+=data
         while len(self.buffer)>=EVENT.size:
-            _,_,kind,code,value=EVENT.unpack(self.buffer[:EVENT.size]);self.buffer=self.buffer[EVENT.size:]
+            seconds,microseconds,kind,code,value=EVENT.unpack(self.buffer[:EVENT.size]);self.buffer=self.buffer[EVENT.size:]
             result+=self.mapper.feed(kind,code,value)
-            self.contact_events+=self.multi_mapper.feed(kind,code,value)
+            contacts=self.multi_mapper.feed(kind,code,value)
+            self.contact_events+=contacts
+            stamp=seconds+microseconds/1e6+self.clock_offset
+            self.contact_timed.extend((event,stamp) for event in contacts)
             if kind==0 and code==0 and getattr(self,'resync_pending',False):
-                pending=self.contact_events
-                self.resync();self.contact_events=pending;self.resync_pending=False
+                pending=self.contact_events;timed=self.contact_timed
+                self.resync();self.contact_events=pending;self.contact_timed=timed;self.resync_pending=False
             if kind==0 and code==3:self.resync_pending=True
         return result
 

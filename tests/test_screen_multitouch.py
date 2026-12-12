@@ -71,7 +71,7 @@ class ScreenMultitouchTests(unittest.TestCase):
         self.assertFalse(screen.contacts)
 
     def test_poll_preserves_contact_cancellations_across_resync(self):
-        touch=Touch.__new__(Touch)
+        touch=Touch.__new__(Touch);touch.clock_offset=0
         touch.fd=9;touch.buffer=b'';touch.contact_events=[]
         touch.mapper=Contacts(True,[(0,1023),(0,599)],0)
         touch.multi_mapper=MultiContacts(True,[(0,1023),(0,599)],0)
