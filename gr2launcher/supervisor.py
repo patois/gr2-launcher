@@ -119,6 +119,7 @@ def run(config,root):
         files=FileManager(config,root)
         first_menu=True;boot_ready=False
         while not stop[0]:
+            reader.clear_leds()
             # Ignore buttons still held across app/menu transitions.
             decoder=Decoder(reader.read(),time.monotonic(),config['recovery_seconds'])
             a,b=socket.socketpair()
@@ -284,7 +285,9 @@ def run(config,root):
                     if channel and now-last_analog>=.01:
                         channel.send(dict(type='analog',values=app_analog));last_analog=now
                 if channel:
-                    try:channel.poll()
+                    try:
+                        for msg in channel.poll():
+                            if msg.get('type')=='leds':reader.set_leds(msg.get('values'))
                     except (RuntimeError,ConnectionError):
                         channel.sock.close();channel=None
                 bridge.tick(now)
@@ -293,6 +296,8 @@ def run(config,root):
                     if status is not None:os.write(status,b'PING\n')
                     last_ping=now
                 time.sleep(.001)
+            reader.clear_leds()
+            reader.read()
             result=application.returncode
             cleanup_children(children)
             if volume:volume.close();volume=None

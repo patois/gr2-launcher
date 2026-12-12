@@ -157,3 +157,21 @@ It describes coordinate quantization, not touch accuracy or jitter. Combined
 with precise coordinates and a calibrated geometry, a consumer can estimate
 its measurement-cell bounds. Absence/null means that grid metadata is unknown;
 do not assume a sensor resolution or reinterpret the legacy event positions.
+
+Panel LED feedback
+------------------
+An input_events app may send newline-delimited JSON back over the same socket:
+  {"type":"leds","values":{"WIN":true,"FIL":false,"MIX":false}}
+Names: WIN FIL MIX ENV MOD EFX PEQ MAC SHIFT REC PLAY PRESET SETTINGS OP_PUSH.
+Values must be JSON booleans. Updates merge only the named lamps; other lamps
+retain their values. An exclusive group must include every member in an update
+so selecting FIL above sends WIN=false, FIL=true, MIX=false. No raw GPIO, SPI
+word or input-bit number is exposed to applications. Unknown names/invalid
+values are ignored. The supervisor clears lamps before returning to the menu.
+Older supervisors may ignore these app-to-launcher messages. Applications should
+send changed state and retain unsent bytes when the nonblocking socket is full.
+
+The 1.8.4 output map and complemented big-endian wire format were recovered
+using IDA MCP. Software tests establish masked updates and encoding. Physical
+lamp identity and visibility need their own observation, independently of
+protocol-driven app checks.

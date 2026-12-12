@@ -1,7 +1,7 @@
 """GR-2 panel transport, adapted from the local ScummVM hardware reference.
 
 Source: scummvm-gr2/hardware/gr2_hardware.py (PanelSPI, bit maps, quadrature).
-No runtime dependency on that project. No ADC, mixer, LEDs or power-button map.
+No runtime dependency on that project. No ADC, mixer or power-button map in the input decoder.
 """
 import ctypes
 import fcntl
@@ -11,11 +11,28 @@ import struct
 from pathlib import Path
 import time
 
+# Vendor 1.8.4 panel output: logical LED word is complemented and sent big endian.
+LED_BITS={'WIN':8,'FIL':9,'MIX':10,'ENV':11,'MOD':12,'EFX':13,'PEQ':14,'MAC':15,
+          'SHIFT':3,'REC':4,'PLAY':5,'PRESET':6,'SETTINGS':7,'OP_PUSH':1}
+
+class PanelLEDs:
+    """Merge named partial updates; one group cannot clear another group."""
+    def __init__(self):self.word=0
+    def update(self,values):
+        if not isinstance(values,dict):return
+        for name,value in values.items():
+            if name in LED_BITS and type(value) is bool:
+                mask=1<<LED_BITS[name]
+                self.word=(self.word|mask) if value else (self.word&~mask)
+    def wire(self):return ((~self.word)&((1<<64)-1)).to_bytes(8,'big')
+    def clear(self):self.word=0
+
 class PanelSPI:
     def __init__(self):
         self.fd = self.mem = self.regs = None
         self.saved = []
         self.old_mode = self.old_level = None
+        self.leds=PanelLEDs()
         try:
             self.fd = os.open("/dev/spidev0.1", os.O_RDWR | os.O_CLOEXEC)
             for read_req, write_req, value in ((0x80046b05, 0x40046b05, struct.pack("=I", 0)),
@@ -44,8 +61,7 @@ class PanelSPI:
             raise
 
     def read(self):
-        # Vendor startup's logical output word is zero -> all-one wire word.
-        # LED animations are not generated.
+        self.tx.raw=self.leds.wire()
         self.regs[10] = 1 << 8
         time.sleep(0.000001)
         self.regs[7] = 1 << 8
@@ -144,13 +160,21 @@ class Reader:
             self.close()
             raise
 
+    def set_leds(self,values):
+        if self.panel:self.panel.leds.update(values)
+    def clear_leds(self):
+        if self.panel:self.panel.leds.clear()
     def read(self):
         if self.panel is None:raise RuntimeError("Panel reader is closed")
         return self.panel.read()
 
     def close(self):
         try:
-            if self.panel:self.panel.close();self.panel=None
+            if self.panel:
+                self.panel.leds.clear()
+                try:self.panel.read()
+                except OSError:pass
+                self.panel.close();self.panel=None
         finally:
             if self.lock:self.lock.close();self.lock=None
 
