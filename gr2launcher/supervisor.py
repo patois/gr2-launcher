@@ -15,6 +15,7 @@ from .file_manager import FileManager
 from .hardware import Decoder, Reader, PanelADC
 from .touch import Touch
 from .volume import SessionVolume
+from .brightness import Brightness
 
 
 class Channel:
@@ -248,6 +249,7 @@ def run(config,root):
                 adc=PanelADC()
             if shared_volume:
                 volume=SessionVolume(app.volume,adc)
+            lights=Brightness()
             app_analog={};last_adc=last_analog=0
             # Give udev/libinput the new virtual input devices before SDL enumerates.
             subprocess.run(['udevadm','settle','--timeout=1'],stdin=subprocess.DEVNULL,
@@ -288,6 +290,9 @@ def run(config,root):
                     try:
                         for msg in channel.poll():
                             if msg.get('type')=='leds':reader.set_leds(msg.get('values'))
+                            elif msg.get('type')=='brightness':
+                                try:channel.send(lights.request(msg))
+                                except ValueError:channel.send(dict(type='brightness',id=msg.get('id'),values={},errors={'request':'Invalid brightness request'}))
                     except (RuntimeError,ConnectionError):
                         channel.sock.close();channel=None
                 bridge.tick(now)

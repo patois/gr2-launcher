@@ -511,3 +511,14 @@ saved USB source. Sampler integration checks with injected grid metadata ran
 near 59.94 fps with zero reported xruns/clips and exercised native tracking.
 These injected messages bypassed the physical touch sensor; receipt of grid
 metadata from a real contact and manual gesture feel remain unverified.
+
+2026-12-13: shared brightness IPC, source validation
+The hardware supervisor now accepts normalized screen/panel brightness requests
+and replies with actual readback and per-setting errors. The hardware paths and
+stock PWM/backlight behavior were analyzed directly with IDA MCP on matching
+unpacked firmware 1.8.4; reusable evidence is in GR2_INTERNALS_REFERENCE.txt.
+The 153-check host suite passes with 13 platform skips. Three new filesystem
+fixtures verify read-only queries, no fully-off outputs, bounded duty, unchanged
+period/polarity/enable, malformed-request rejection before writing and refusal
+of an unsupported PWM configuration. No physical brightness writes, illumination
+acceptance or updated-launcher installation is claimed at this checkpoint.

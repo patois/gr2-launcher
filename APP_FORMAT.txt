@@ -175,3 +175,29 @@ The 1.8.4 output map and complemented big-endian wire format were recovered
 using IDA MCP. Software tests establish masked updates and encoding. Physical
 lamp identity and visibility need their own observation, independently of
 protocol-driven app checks.
+
+Shared screen and panel brightness
+----------------------------------
+Performance applications can query the hardware owner using the existing
+input socket. Querying performs no output writes:
+  {"type":"brightness","id":1,"values":{}}
+Set one or both normalized levels (0..1):
+  {"type":"brightness","id":2,"values":{"screen_brightness":0.3,"led_brightness":0.1}}
+Replies echo id and contain type=brightness, values with actual readback and
+errors keyed by setting. Unknown keys, booleans and non-finite numbers reject
+the entire request before any write. Valid output writes fail independently;
+readback/errors must govern UI feedback rather than assuming success.
+
+Screen requests clamp to 6..100 percent, panel LEDs to 1..100 percent, rounded
+up at the minimum byte step so neither can be switched fully off. The owner
+only supports the ws_touchscreen backlight with max_brightness=255 and existing
+pwmchip0/pwm0 with a 1-ms period, inversed polarity and enable=1. Unsupported
+outputs remain unavailable; the owner never exports, enables, changes polarity
+or changes the PWM period. Logical on/off lamp bits are independent.
+
+No startup default or automatic reset is applied. Explicit changes remain in
+effect when an app returns to the launcher. Apps may save their chosen levels
+and restore them only after a capability query; do not overwrite current device
+levels with fabricated defaults. Older launchers ignore these requests. Keep
+brightness controls unavailable until a valid reply arrives. Coalesce pending
+edits, retain unsent socket bytes and ignore superseded replies.
