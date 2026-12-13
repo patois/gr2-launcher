@@ -67,6 +67,15 @@ Path('app-started').touch()
 if os.environ['TEST_CASE']=='shared-volume':
  assert os.environ.get('GR2_TEST_VOLUME')=='ready'
  Path('volume-environment').touch()
+if os.environ['TEST_CASE']=='brightness':
+ import json,socket
+ s=socket.socket(fileno=int(os.environ['GR2_LAUNCHER_INPUT_FD']))
+ s.sendall(b'{"type":"brightness","id":7,"values":{"screen_brightness":0.6}}\\n')
+ data=b''
+ while b'\\n' not in data:data+=s.recv(65536)
+ msg=json.loads(data.split(b'\\n')[0])
+ assert msg['type']=='brightness' and msg['id']==7 and msg['values']['screen_brightness']==0.6
+ Path('brightness-received').touch()
 if os.environ['TEST_CASE']=='analog':
  import json,socket
  s=socket.socket(fileno=int(os.environ['GR2_LAUNCHER_INPUT_FD']))
@@ -102,7 +111,13 @@ class Reader:
  def read(self):
   held=os.environ['TEST_CASE'] in ('recovery','recover-menu') and (root/'app-started').exists()
   return ((1<<64)-1) ^ ((22 if os.environ['TEST_CASE']=='recovery' else 6) if held else 0)
+ def clear_leds(self):pass
+ def set_leds(self,values):pass
  def close(self):(root/'reader-closed').touch()
+class Brightness:
+ def request(self,message):
+  assert message['values']=={'screen_brightness':.6}
+  return dict(type='brightness',id=message['id'],values={'screen_brightness':.6},errors={})
 class Bridge:
  def __init__(self,*args):pass
  def event(self,*args):pass
@@ -126,13 +141,14 @@ class Volume:
  def close(self):(root/'volume-closed').touch()
 app=App('demo','Demo','','Test',root,[sys.executable,str(root/'app.py')],{},root)
 if os.environ['TEST_CASE']=='analog':app.input_events=app.input_analog=True
+if os.environ['TEST_CASE']=='brightness':app.input_events=True
 if os.environ['TEST_CASE']=='shared-volume':app.volume='alsa'
 apps=[app]
 if os.environ['TEST_CASE'] in ('arrange','arrange-confirm','arrange-cancel'):apps.append(App('extra','Extra','','Test',root,[sys.executable,str(root/'app.py')],{},root))
 config=dict(DEFAULTS,platform='hardware',countdown_seconds=8,recovery_seconds=1)
 r,w=os.pipe()
 os.environ.update(GR2_BOOT_STATUS_FD=str(w),GR2_BOOT_PROTOCOL='1')
-with patch.object(s,'Reader',Reader),patch.object(s,'Bridge',Bridge),patch.object(s,'Touch',Touch),patch.object(s,'PanelADC',ADC),patch.object(s,'SessionVolume',Volume),\
+with patch.object(s,'Brightness',Brightness),patch.object(s,'Reader',Reader),patch.object(s,'Bridge',Bridge),patch.object(s,'Touch',Touch),patch.object(s,'PanelADC',ADC),patch.object(s,'SessionVolume',Volume),\
      patch.object(s,'storage_roots',lambda _:[]),patch.object(s,'discover',lambda _ :(apps,[])),\
      patch.object(s.subprocess,'run',lambda *a,**k:None):
  try:result=s.run(config,root)
@@ -142,6 +158,7 @@ print(json.dumps({'preferences':json.loads((root/'favourites.json').read_text())
                  'bridge_closed':(root/'bridge-closed').exists(),
                  'adc_closed':(root/'adc-closed').exists(),
                  'analog_received':(root/'analog-received').exists(),
+                 'brightness_received':(root/'brightness-received').exists(),
                  'volume_closed':(root/'volume-closed').exists(),
                  'volume_environment':(root/'volume-environment').exists(),
                  'countdowns':(root/'countdowns').read_text().splitlines() if (root/'countdowns').exists() else [],
@@ -166,6 +183,12 @@ print(json.dumps({'preferences':json.loads((root/'favourites.json').read_text())
         self.assertEqual(state['result'],0)
         self.assertTrue(state['volume_environment']);self.assertTrue(state['volume_closed'])
         self.assertTrue(state['adc_closed'])
+
+    def test_app_brightness_request_roundtrip_uses_the_hardware_owner(self):
+        state=self.session('brightness')
+        self.assertEqual(state['result'],0)
+        self.assertTrue(state['brightness_received'])
+        self.assertEqual(state['countdowns'],['8','0'])
 
     def test_native_analog_feed_and_restore(self):
         state=self.session('analog')

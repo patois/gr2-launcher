@@ -522,3 +522,13 @@ fixtures verify read-only queries, no fully-off outputs, bounded duty, unchanged
 period/polarity/enable, malformed-request rejection before writing and refusal
 of an unsupported PWM configuration. No physical brightness writes, illumination
 acceptance or updated-launcher installation is claimed at this checkpoint.
+
+2026-12-13: Linux lifecycle fixtures and brightness roundtrip
+Native Debian 12 ARM64 exposed an outdated Reader test double missing the
+existing lamp methods. The double now follows the Reader interface, and a
+process-level app test exercises the brightness request/reply through the
+supervisor without opening any real hardware. All 154 ARM64 checks pass with
+one platform skip; all 154 host checks pass with 14 Linux/platform skips.
+The host and ARM64 source-only runtime bundle hashes agree:
+14637751881eb93455860479a20401d9a4766e2882268acfd61cbe5eadf490bf.
+No physical brightness write or launcher installation has occurred yet.
