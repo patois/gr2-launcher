@@ -532,3 +532,16 @@ one platform skip; all 154 host checks pass with 14 Linux/platform skips.
 The host and ARM64 source-only runtime bundle hashes agree:
 14637751881eb93455860479a20401d9a4766e2882268acfd61cbe5eadf490bf.
 No physical brightness write or launcher installation has occurred yet.
+
+2026-12-13: physical brightness installation and readback
+The verified runtime above was installed on the physical GR-2, preserving
+launcher configuration and favourites. Cutglass Tools exercised the launcher
+request/reply path: screen 20/80 percent read back as raw 51/204, with bounded
+endpoints 16/255; panel LED 20/80 percent read back as duty 200000/800000 ns,
+with bounded endpoints 11765/1000000. Original raw screen 71 and LED duty
+62745 were restored. PWM period 1000000, inversed polarity and enable=1
+were preserved; logical lamp patterns remained independently controlled.
+Cutglass reopened successfully, reported no output underruns during these
+finite checks, and retained saved data. These are protocol-driven writes and
+sysfs readbacks on the physical instrument; owner brightness/illumination
+acceptance and photometric/flicker measurements remain unverified.
