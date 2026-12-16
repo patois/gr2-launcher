@@ -201,3 +201,9 @@ and restore them only after a capability query; do not overwrite current device
 levels with fabricated defaults. Older launchers ignore these requests. Keep
 brightness controls unavailable until a valid reply arrives. Coalesce pending
 edits, retain unsent socket bytes and ignore superseded replies.
+
+Panel events are queued by the single hardware owner with a source monotonic
+`timestamp`. Preserve it across application queues and use it for encoder
+response instead of UI-frame arrival time. Ordinary pre-app actions are not
+replayed across an application handoff. Encoder counts and sign conventions
+remain unchanged; the launcher does not accelerate or multiply discrete steps.

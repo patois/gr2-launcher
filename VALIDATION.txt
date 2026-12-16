@@ -545,3 +545,41 @@ Cutglass reopened successfully, reported no output underruns during these
 finite checks, and retained saved data. These are protocol-driven writes and
 sysfs readbacks on the physical instrument; owner brightness/illumination
 acceptance and photometric/flicker measurements remain unverified.
+
+2026-12-16 — independent panel sampling / Operator clicks
+-------------------------------------------------------
+The owner reported missed Operator detents across application contexts. With
+the existing main-loop sampler and four-transition decoder, 10 owner-counted
+clockwise clicks and 10 counterclockwise produced 9 and 10 application-feed
+events respectively. App selection advanced once for every received event;
+there was no application-side count compensation.
+
+PanelInput now gives the existing Reader/Decoder one dedicated sampling worker.
+It retains four transitions/event, bit maps, directions, debounce and hold timing.
+The consumer receives bounded queued events with original sample timestamps.
+Ordinary pre-app actions are discarded using a source-time barrier; recognized
+recovery is retained. Worker faults/overflow fail explicitly, and the worker
+joins before Reader closes/restores hardware. SPI ownership remains singular.
+Nominal wait is 250 microseconds plus SPI and scheduling; it is not a real-time
+or end-to-end latency guarantee. Optional bounded diagnostics contain no audio.
+
+Host packaging passes 158 tests (14 platform skips). Native Debian 12 ARM64
+passes 158 tests with one ALSA null-PCM integration skip. Dedicated fixtures
+cover consumer stalls, event order/timestamps, singular read ownership, worker
+shutdown, SPI faults, overflow and recovery through handoff. Existing session,
+volume, controls and lifecycle checks pass.
+
+On the physical GR-2 (stock firmware 1.8.4 context), the owner repeated 10 slow
+clockwise and 10 counterclockwise clicks after the launcher update. Both the
+launcher phase trace and application counters report 10 each direction / 20
+events, zero invalid diagonal transitions and zero audio underruns. Operator
+sign remains unchanged. Maximum sample gap when an Operator state changed was
+2.660 ms; run-wide maximum was 7.094 ms including startup. Those finite observed
+gaps/counts do not certify every turning speed, electrical edge or workload.
+The old run had no raw phase capture, so the exact missing edge is not known.
+
+Only the sampler/supervisor source modules, documentation and their checksum entries change
+in the installed launcher; configuration, favourites and the installed USB
+integration entry are preserved. No stock OS filesystems are remounted or
+modified. Hardware acceptance beyond this counted Operator run is limited to
+the existing controls/lifecycle checks and subsequent application workflow.

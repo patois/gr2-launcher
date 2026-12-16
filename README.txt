@@ -310,3 +310,22 @@ intermediate native values and every received detent retained. Shift stays fine.
 adapters keep their behavior until migrated. ENCODER_RESPONSE.md records the
 cross-port inspection, resolution limits and migration requirements. The shared
 file alone cannot infer every application's native parameter grid.
+
+Panel sampling and event timing
+-------------------------------
+A single panel-owning worker samples independently of menu drawing, filesystem
+work, touch delivery, ADC and mixer I/O. Its nominal wait is 250 microseconds
+plus the SPI transaction and scheduler delay; this is not a real-time guarantee.
+Four transitions still produce one encoder event. Bit maps, Operator direction,
+button debounce and recovery hold timing are unchanged. Queued panel events keep
+their source monotonic timestamps; no detent multiplier or event coalescing is
+introduced. A handoff discards ordinary pre-app actions but retains recognized
+recovery. Queue overflow or sampler failure ends the session through the usual
+cleanup instead of silently dropping controls. The worker stops before the
+panel reader restores/closes its hardware resources.
+
+For bounded, non-audio diagnostics, set GR2_PANEL_DIAGNOSTICS_PATH to a writable
+application/data path. The supervisor updates a JSON snapshot at most once per
+second with sample/gap counts and the last 256 Operator phase transitions.
+Without that variable, no diagnostic file is written. Electrical sample timing
+is not an end-to-end control/audio latency measurement.

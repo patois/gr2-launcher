@@ -12,7 +12,8 @@ from .bridge import Bridge
 from .discovery import discover, storage_roots
 from .favourites import Favourites
 from .file_manager import FileManager
-from .hardware import Decoder, Reader, PanelADC
+from .hardware import Reader, PanelADC
+from .panel_input import PanelInput
 from .touch import Touch
 from .volume import SessionVolume
 from .brightness import Brightness
@@ -104,14 +105,13 @@ def run(config,root):
     old_handlers={}
     for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):
         old_handlers[sig]=signal.signal(sig,lambda *_:stop.__setitem__(0,True))
-    children=[];reader=bridge=channel=touch=adc=volume=None;status=None
+    children=[];reader=panel=bridge=channel=touch=adc=volume=None;status=None
     try:
         value=os.environ.get('GR2_BOOT_STATUS_FD')
         if value is not None:
             if os.environ.get('GR2_BOOT_PROTOCOL')!='1':raise RuntimeError('Unknown boot interface')
             status=int(value);os.set_inheritable(status,False);os.set_blocking(status,False)
         reader=Reader(config['platform'])
-        decoder=Decoder(reader.read(),time.monotonic(),config['recovery_seconds'])
         touch=Touch(config['touch_rotation'],config.get('touch_device','auto'))
         # Stop only a competing splash display, never our parent synth service.
         subprocess.run(['systemctl','stop','splashscreen.service'],stdin=subprocess.DEVNULL,
@@ -122,7 +122,8 @@ def run(config,root):
         while not stop[0]:
             reader.clear_leds()
             # Ignore buttons still held across app/menu transitions.
-            decoder=Decoder(reader.read(),time.monotonic(),config['recovery_seconds'])
+            if panel:panel.close()
+            panel=PanelInput(reader,config['recovery_seconds'])
             a,b=socket.socketpair()
             try:
                 ui=subprocess.Popen([sys.executable,'-I',str(root/'launcher.py'),'--ui-fd',str(b.fileno())],
@@ -203,12 +204,12 @@ def run(config,root):
                         if tools and adc is None and config['platform']=='hardware':adc=PanelADC()
                         elif not tools and adc:adc.close();adc=None
                     elif kind not in ('ready','ping'):raise RuntimeError('Unexpected menu message')
-                for event in decoder.poll(reader.read(),now):
+                for event,source_stamp in panel.poll():
                     kind,name,value=event
                     if kind=='recovery':
                         if name=='stock' and not files.busy:selection='stock'
                         else:channel.send(dict(type='back'))
-                    elif tools:channel.send(dict(type='panel',event=event,timestamp=now))
+                    elif tools:channel.send(dict(type='panel',event=event,timestamp=source_stamp))
                     elif kind=='turn' and name=='OP':channel.send(dict(type='move',delta=value*config['op_sign']))
                     elif kind=='button':
                         channel.send(dict(type='interact'))
@@ -268,12 +269,13 @@ def run(config,root):
             children.append(application)
             if getattr(app,'input_multitouch',False):touch.reset_contacts()
             print('gr2-launcher: running '+app.id,flush=True)
+            panel.discard_regular()
             forced_return=None
             while not stop[0] and forced_return is None and application.poll() is None:
                 now=time.monotonic()
-                for event in decoder.poll(reader.read(),now):
+                for event,source_stamp in panel.poll():
                     if event[0]=='recovery':forced_return=event[1];break
-                    if channel:channel.send(dict(type='panel',event=event,timestamp=now))
+                    if channel:channel.send(dict(type='panel',event=event,timestamp=source_stamp))
                     bridge.event(event)
                 for event in touch.poll():
                     bridge.pointer(event)
@@ -302,7 +304,6 @@ def run(config,root):
                     last_ping=now
                 time.sleep(.001)
             reader.clear_leds()
-            reader.read()
             result=application.returncode
             cleanup_children(children)
             if volume:volume.close();volume=None
@@ -332,7 +333,10 @@ def run(config,root):
                         finally:
                             if touch:touch.close()
                     finally:
-                        if reader:reader.close()
+                        try:
+                            if panel:panel.close()
+                        finally:
+                            if reader:reader.close()
                 finally:
                     if status is not None:os.close(status)
                     for sig,handler in old_handlers.items():signal.signal(sig,handler)
