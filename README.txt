@@ -83,13 +83,13 @@ preferences. A storage error appears at the bottom of the menu. If CONFIRM
 fails, the preview stays open so you can retry or cancel; the saved layout
 stays intact.
 
-Once the launcher has presented its first screen, each panel LED flashes in
-a single quick fade burst: the top row from left to
-right, followed by Operator and the lower buttons from left to right. Each
-pulse lasts 0.08 seconds (1.12 seconds total). All lamps finish off and the
-previous LED brightness is restored. The menu remains usable; selecting an
-entry early cancels the sweep and clears the lamps. Each return from an app
-replays the burst once after the launcher screen appears. Unsupported LED PWM configurations skip the animation.
+Each time the launcher screen appears, its LEDs make one quick left-to-right
+burst: the top row, followed by Operator and the lower buttons. Adjacent fades
+overlap, so the next LED brightens while the previous one fades out. Each pulse
+lasts 0.15 seconds, starting 0.075 seconds apart (1.125 seconds total). All lamps
+finish off. The shared LED brightness setting remains unchanged. The menu stays
+usable; selecting an entry early cancels the burst and clears the lamps. Every
+return from an app replays it once, after the launcher screen is presented.
 
 PRESET chooses Original Synth. The 8-second default countdown follows the
 startup animation and is cancelled by

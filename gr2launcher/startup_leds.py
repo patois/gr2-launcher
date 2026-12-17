@@ -1,7 +1,5 @@
-"""Nonblocking startup sweep using the existing panel PWM configuration."""
+"""One short overlapping LED burst after each launcher screen is presented."""
 import math
-
-from .brightness import Brightness
 
 # Panel position, not output-bit order: top row, then the lower controls.
 STARTUP_LEDS=('WIN','FIL','MIX','ENV','MOD','EFX','PEQ','MAC',
@@ -9,57 +7,35 @@ STARTUP_LEDS=('WIN','FIL','MIX','ENV','MOD','EFX','PEQ','MAC',
 
 
 class StartupLEDs:
-    seconds_per_led=.08
-    duration=len(STARTUP_LEDS)*seconds_per_led
+    seconds_per_led=.15
+    spacing=seconds_per_led/2
+    duration=(len(STARTUP_LEDS)-1)*spacing+seconds_per_led
 
-    def __init__(self,reader,panel,now,lights=None):
+    def __init__(self,reader,panel,now):
         self.reader=reader;self.panel=panel;self.started=now
-        self.path=None;self.saved=None;self.index=None;self.cleared_at=None;self.ready_after=0
-        self.next_frame=now;self.done=False
-        try:
-            path,maximum=(lights or Brightness()).target('led_brightness')
-            saved=int(path.read_text())
-            if not 0<=saved<=maximum:raise ValueError('Invalid LED brightness')
-            self.path=path;self.saved=saved
-            path.write_text('0')
-        except (OSError,ValueError):
-            self.close()
+        self.cleared_at=None;self.next_frame=now;self.done=False
 
     def tick(self,now):
         if self.done:return
         if self.cleared_at is not None:
-            # Two completed samples guarantee the clear word was transmitted,
-            # even if a transfer was already in flight when clear was requested.
-            if self.panel.samples>=self.cleared_at+2:self.close()
+            # Two completed samples cover a transfer already in flight at clear.
+            if self.panel.samples>=self.cleared_at+2:self.done=True
             return
         if now<self.next_frame:return
         self.next_frame=now+1/240
         elapsed=max(0.,now-self.started)
-        try:
-            if elapsed>=self.duration:
-                self.path.write_text('0');self.reader.clear_leds()
-                self.cleared_at=self.panel.samples
-                return
-            index=min(len(STARTUP_LEDS)-1,int(elapsed/self.seconds_per_led))
-            if index!=self.index:
-                self.path.write_text('0')
-                self.reader.set_leds({name:i==index for i,name in enumerate(STARTUP_LEDS)})
-                self.index=index
-                self.ready_after=self.panel.samples+2
-                return
-            if self.panel.samples<self.ready_after:return
-            phase=elapsed/self.seconds_per_led-index
-            level=math.sin(math.pi*phase)**2
-            self.path.write_text(str(round(self.saved*level)))
-        except (OSError,ValueError):
+        if elapsed>=self.duration:
             self.reader.clear_leds();self.cleared_at=self.panel.samples
+            return
+        levels={}
+        for index,name in enumerate(STARTUP_LEDS):
+            phase=(elapsed-index*self.spacing)/self.seconds_per_led
+            if 0<phase<1:levels[name]=math.sin(math.pi*phase)**2
+        self.reader.set_led_levels(levels)
 
     def close(self,flush=False):
-        """Cancel/restore; flush only after the panel sampling thread is stopped."""
+        """Flush only after the panel sampling thread is stopped."""
         if self.done:return
         self.reader.clear_leds()
-        try:
-            if flush:self.reader.read()
-        finally:
-            if self.path is not None:self.path.write_text(str(self.saved))
-            self.done=True
+        if flush:self.reader.read()
+        self.done=True

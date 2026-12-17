@@ -16,3 +16,23 @@ class Tests(unittest.TestCase):
             self.assertEqual(leds.word&~0x700,other)
         leds.update({'UNKNOWN':True,'PLAY':1});self.assertEqual(leds.word&~0x700,other)
         leds.clear();self.assertEqual(leds.wire(),b'\xff'*8)
+
+    def test_fractional_intensity_survives_frequent_envelope_updates(self):
+        leds=PanelLEDs();count=0
+        for _ in range(4000):
+            leds.set_levels({'WIN':.125})
+            count+=bool((~int.from_bytes(leds.wire(),'big'))&(1<<LED_BITS['WIN']))
+        self.assertEqual(count,500)
+
+    def test_normal_updates_and_clear_cancel_fades_without_leaking_lamps(self):
+        leds=PanelLEDs();leds.set_levels({'WIN':1.,'FIL':1.})
+        self.assertNotEqual(leds.wire(),b'\xff'*8)
+        leds.update({'PLAY':True})
+        self.assertEqual((~int.from_bytes(leds.wire(),'big'))&((1<<64)-1),1<<LED_BITS['PLAY'])
+        leds.set_levels({'WIN':1.});leds.clear();self.assertEqual(leds.wire(),b'\xff'*8)
+
+    def test_invalid_fade_requests_are_rejected_before_changing_lamps(self):
+        leds=PanelLEDs();leds.update({'PLAY':True});before=leds.wire()
+        for values in ({'UNKNOWN':.5},{'WIN':True},{'WIN':float('nan')},{'WIN':-1},{'WIN':1.1},None):
+            with self.assertRaises(ValueError):leds.set_levels(values)
+            self.assertEqual(leds.wire(),before)

@@ -139,6 +139,7 @@ class Reader:
   return ((1<<64)-1) ^ ((22 if os.environ['TEST_CASE']=='recovery' else 6) if held else 0)
  def clear_leds(self):pass
  def set_leds(self,values):pass
+ def set_led_levels(self,values):pass
  def close(self):(root/'reader-closed').touch()
 class Brightness(HardwareBrightness):
  def __init__(self):

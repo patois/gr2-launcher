@@ -6,6 +6,7 @@ No runtime dependency on that project. No ADC, mixer or power-button map in the 
 import ctypes
 import fcntl
 import mmap
+import math
 import os
 import struct
 from pathlib import Path
@@ -17,15 +18,33 @@ LED_BITS={'WIN':8,'FIL':9,'MIX':10,'ENV':11,'MOD':12,'EFX':13,'PEQ':14,'MAC':15,
 
 class PanelLEDs:
     """Merge named partial updates; one group cannot clear another group."""
-    def __init__(self):self.word=0
+    def __init__(self):self.word=0;self.fade=None
     def update(self,values):
         if not isinstance(values,dict):return
+        self.fade=None
         for name,value in values.items():
             if name in LED_BITS and type(value) is bool:
                 mask=1<<LED_BITS[name]
                 self.word=(self.word|mask) if value else (self.word&~mask)
-    def wire(self):return ((~self.word)&((1<<64)-1)).to_bytes(8,'big')
-    def clear(self):self.word=0
+    def set_levels(self,values):
+        if not isinstance(values,dict) or any(name not in LED_BITS or type(level) not in (int,float) or not math.isfinite(level) or not 0<=level<=1 for name,level in values.items()):
+            raise ValueError('Invalid LED fade levels')
+        # Publish one snapshot. Only the sampling thread advances the density
+        # accumulators; replacing an envelope must retain fractional travel.
+        previous=self.fade
+        self.fade=(dict(values),previous[1] if previous is not None else {})
+    def wire(self):
+        state=self.fade;word=self.word
+        if state is not None:
+            levels,errors=state;word=0
+            # Independent pulse-density modulation at the panel sample rate.
+            # The shared hardware brightness remains at its configured value.
+            for name,level in levels.items():
+                value=errors.get(name,0.)+level
+                if value>=1:word|=1<<LED_BITS[name];value-=1
+                errors[name]=value
+        return ((~word)&((1<<64)-1)).to_bytes(8,'big')
+    def clear(self):self.word=0;self.fade=None
 
 class PanelSPI:
     def __init__(self):
@@ -162,6 +181,8 @@ class Reader:
 
     def set_leds(self,values):
         if self.panel:self.panel.leds.update(values)
+    def set_led_levels(self,values):
+        if self.panel:self.panel.leds.set_levels(values)
     def clear_leds(self):
         if self.panel:self.panel.leds.clear()
     def read(self):
