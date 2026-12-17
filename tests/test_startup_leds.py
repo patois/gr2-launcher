@@ -37,13 +37,13 @@ class Tests(unittest.TestCase):
         self.assertEqual(set(STARTUP_LEDS),set(LED_BITS))
         self.assertEqual(len(set(STARTUP_LEDS)),len(STARTUP_LEDS))
         for index,name in enumerate(STARTUP_LEDS):
-            start=index*.8+.001
+            start=index*self.animation.seconds_per_led+.001
             self.tick(start)
             self.assertEqual(self.reader.leds.word,1<<LED_BITS[name])
             self.assertEqual(self.duty.read_text(),'0')
             levels=[]
-            for offset in (.1,.2,.4,.6,.7):
-                self.tick(index*.8+offset);levels.append(int(self.duty.read_text()))
+            for offset in (.01,.02,.04,.06,.07):
+                self.tick(index*self.animation.seconds_per_led+offset);levels.append(int(self.duty.read_text()))
             self.assertLess(levels[0],levels[1]);self.assertLess(levels[1],levels[2])
             self.assertEqual(levels[2],70588)
             self.assertGreater(levels[2],levels[3]);self.assertGreater(levels[3],levels[4])
@@ -55,9 +55,9 @@ class Tests(unittest.TestCase):
 
     def test_ramp_and_restore_wait_for_panel_transmission(self):
         self.animation.tick(10.)
-        self.animation.tick(10.4)
+        self.animation.tick(10.04)
         self.assertEqual(self.duty.read_text(),'0')
-        self.panel.samples=2;self.animation.tick(10.5)
+        self.panel.samples=2;self.animation.tick(10.05)
         self.assertGreater(int(self.duty.read_text()),0)
         self.animation.tick(30.)
         self.animation.tick(31.)
@@ -66,7 +66,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.duty.read_text(),'70588')
 
     def test_early_cancel_flushes_off_before_restoring_exact_brightness(self):
-        self.tick(0);self.tick(.2)
+        self.tick(0);self.tick(.02)
         before=self.duty.read_text()
         original=self.reader.read
         def read():
@@ -83,7 +83,7 @@ class Tests(unittest.TestCase):
         self.animation.close()
         self.duty.write_text('0')
         self.animation=StartupLEDs(self.reader,self.panel,10.,self.lights)
-        self.tick(0);self.tick(.4);self.animation.close(flush=True)
+        self.tick(0);self.tick(.04);self.animation.close(flush=True)
         self.assertEqual(self.duty.read_text(),'0')
         for name,value in dict(period='1000000',polarity='inversed',enable='1').items():
             self.assertEqual((self.pwm/name).read_text(),value)
@@ -100,21 +100,21 @@ class Tests(unittest.TestCase):
         def fail(path,data,*args,**kwargs):
             if path==self.duty:raise OSError('fixture write fault')
             return original(path,data,*args,**kwargs)
-        with patch.object(Path,'write_text',fail):self.tick(.4)
+        with patch.object(Path,'write_text',fail):self.tick(.04)
         self.assertEqual(self.reader.leds.word,0)
-        self.tick(.5)
+        self.tick(.05)
         self.assertTrue(self.animation.done);self.assertEqual(self.duty.read_text(),'70588')
 
     def test_read_failure_still_attempts_brightness_restoration(self):
-        self.tick(0);self.tick(.4)
+        self.tick(0);self.tick(.04)
         with patch.object(self.reader,'read',side_effect=OSError('fixture SPI fault')):
             with self.assertRaises(OSError):self.animation.close(flush=True)
         self.assertEqual(self.reader.leds.word,0);self.assertEqual(self.duty.read_text(),'70588')
 
     def test_countdown_delay_and_cancellation(self):
         menu=Menu();menu.set_countdown(8,10,StartupLEDs.duration)
-        self.assertAlmostEqual(menu.countdown_starts,21.2)
-        self.assertAlmostEqual(menu.deadline,29.2)
+        self.assertAlmostEqual(menu.countdown_starts,11.12)
+        self.assertAlmostEqual(menu.deadline,19.12)
         menu.interact();self.assertIsNone(menu.deadline)
         menu.set_countdown(0,10,StartupLEDs.duration);self.assertIsNone(menu.deadline)
         menu.set_countdown(8,50);self.assertEqual(menu.deadline,58)

@@ -21,6 +21,12 @@ import json, os, socket, sys, time
 from pathlib import Path
 s=socket.socket(fileno=int(sys.argv[-1]))
 if os.environ['TEST_CASE']=='ui-crash':os._exit(7)
+if os.environ['TEST_CASE']=='startup':
+ if not Path('app-started').exists():
+  time.sleep(.1)
+  assert not Path('startup-started').exists(), 'LED animation preceded UI ready'
+ else:assert Path('startup-started').read_text()=='x', 'Startup repeated on app return'
+ Path('ready-sent').touch()
 s.sendall(b'{"type":"ready"}\\n')
 if os.environ['TEST_CASE']=='ui-stall':time.sleep(30)
 buffer=b'';stage=0
@@ -32,6 +38,10 @@ while True:
   if msg['type']=='config':
    with open('countdowns','a') as f:f.write(str(msg['countdown_seconds'])+'\\n')
   if msg['type']=='apps':
+   if os.environ['TEST_CASE']=='startup':
+    until=time.monotonic()+1
+    while not Path('startup-started').exists() and time.monotonic()<until:time.sleep(.001)
+    assert Path('startup-started').read_text()=='x'
    if os.environ['TEST_CASE'] in ('arrange-confirm','arrange-cancel') and not Path('app-started').exists():
     if stage==0:action=dict(type='arrange',action='begin')
     elif stage==1:action=dict(type='favourite',id='demo')
@@ -163,6 +173,15 @@ if os.environ['TEST_CASE']=='brightness' or os.environ['TEST_CASE'].startswith('
 if os.environ['TEST_CASE']=='shared-volume':app.volume='alsa'
 apps=[app]
 if os.environ['TEST_CASE'] in ('arrange','arrange-confirm','arrange-cancel'):apps.append(App('extra','Extra','','Test',root,[sys.executable,str(root/'app.py')],{},root))
+class Startup:
+ duration=.08
+ def __init__(self,reader,panel,now):
+  assert (root/'ready-sent').exists(), 'Startup preceded ready'
+  with (root/'startup-started').open('a') as file:file.write('x')
+  self.done=False
+ def tick(self,now):self.done=True
+ def close(self,flush=False):self.done=True
+if os.environ['TEST_CASE']=='startup':s.StartupLEDs=Startup
 config=dict(DEFAULTS,platform='hardware',countdown_seconds=8,recovery_seconds=1)
 r,w=os.pipe()
 os.environ.update(GR2_BOOT_STATUS_FD=str(w),GR2_BOOT_PROTOCOL='1')
@@ -183,6 +202,7 @@ print(json.dumps({'preferences':json.loads((root/'favourites.json').read_text())
                  'brightness_received':(root/'brightness-received').exists(),
                  'volume_closed':(root/'volume-closed').exists(),
                  'volume_environment':(root/'volume-environment').exists(),
+                 'startup_calls':(root/'startup-started').read_text() if (root/'startup-started').exists() else '',
                  'countdowns':(root/'countdowns').read_text().splitlines() if (root/'countdowns').exists() else [],
                  'protocol':os.read(r,65536).decode().splitlines(),
                  'leftovers':s.session_members()}))
@@ -199,6 +219,12 @@ print(json.dumps({'preferences':json.loads((root/'favourites.json').read_text())
                 path=Path('/proc')/str(pid)/'stat'
                 if path.exists():self.assertEqual(path.read_text().rsplit(')',1)[1].split()[0],'Z')
             return state
+
+    def test_startup_waits_for_presented_menu_and_does_not_repeat_on_app_return(self):
+        state=self.session('startup')
+        self.assertEqual(state['result'],0)
+        self.assertEqual(state['startup_calls'],'x')
+        self.assertEqual(state['countdowns'],['8','0'])
 
     def test_shared_volume_is_available_before_app_and_restored(self):
         state=self.session('shared-volume')

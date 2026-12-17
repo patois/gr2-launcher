@@ -9,7 +9,7 @@ STARTUP_LEDS=('WIN','FIL','MIX','ENV','MOD','EFX','PEQ','MAC',
 
 
 class StartupLEDs:
-    seconds_per_led=.8
+    seconds_per_led=.08
     duration=len(STARTUP_LEDS)*seconds_per_led
 
     def __init__(self,reader,panel,now,lights=None):
@@ -33,7 +33,7 @@ class StartupLEDs:
             if self.panel.samples>=self.cleared_at+2:self.close()
             return
         if now<self.next_frame:return
-        self.next_frame=now+1/60
+        self.next_frame=now+1/240
         elapsed=max(0.,now-self.started)
         try:
             if elapsed>=self.duration:

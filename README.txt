@@ -83,9 +83,10 @@ preferences. A storage error appears at the bottom of the menu. If CONFIRM
 fails, the preview stays open so you can retry or cancel; the saved layout
 stays intact.
 
-At startup, each panel LED fades up and down once: the top row from left to
+Once the launcher has presented its first screen, each panel LED flashes in
+a single quick fade burst: the top row from left to
 right, followed by Operator and the lower buttons from left to right. Each
-pulse lasts 0.8 seconds (11.2 seconds total). All lamps finish off and the
+pulse lasts 0.08 seconds (1.12 seconds total). All lamps finish off and the
 previous LED brightness is restored. The menu remains usable; selecting an
 entry early cancels the sweep and clears the lamps. It does not repeat when
 returning from an app. Unsupported LED PWM configurations skip the animation.

@@ -126,7 +126,6 @@ def run(config,root):
             # Ignore buttons still held across app/menu transitions.
             if panel:panel.close()
             panel=PanelInput(reader,config['recovery_seconds'])
-            if first_menu:startup=StartupLEDs(reader,panel,time.monotonic())
             a,b=socket.socketpair()
             try:
                 ui=subprocess.Popen([sys.executable,'-I',str(root/'launcher.py'),'--ui-fd',str(b.fileno())],
@@ -137,7 +136,7 @@ def run(config,root):
             channel=Channel(a)
             channel.send(dict(type='preferences',error=favourites.error))
             channel.send(dict(type='config',countdown_seconds=config['countdown_seconds'] if first_menu else 0,
-                              countdown_delay_seconds=max(0,startup.started+startup.duration-time.monotonic()) if startup and not startup.done else 0,
+                              countdown_delay_seconds=StartupLEDs.duration if first_menu else 0,
                               touch_rotation=0,op_sign=config['op_sign'],contact_capacity=getattr(touch,'capacity',1)))
             started=last_ui=time.monotonic();last_ping=0;last_scan=0
             apps={};previous=None;ready=False;selection=None;tools=False;arrangement=None
@@ -169,6 +168,8 @@ def run(config,root):
                         boot_ready=True
                         ready=True
                         print('gr2-launcher: menu ready; '+str(len(apps))+' entries',flush=True)
+                        # UI sends ready only after presenting its first frame.
+                        if first_menu:startup=StartupLEDs(reader,panel,time.monotonic())
                     elif kind=='choose':
                         if not files.busy:selection=msg.get('id');break
                     elif kind=='arrange':
