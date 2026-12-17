@@ -1,19 +1,41 @@
-Startup LED sweep — 2026-12-17
-================================
-Added a nonblocking, single-lamp fade sequence in panel order: top row, then
-Operator and the lower buttons. Each pulse lasts 0.8 seconds; all 14 known
-lamp outputs finish off. Uses only the existing LED duty attribute and restores
-its exact saved value, leaving PWM configuration and screen brightness alone.
-The initial automatic countdown waits for the sweep. Early selection cancels
-it, flushes the all-off word and restores brightness before launching an app.
-Returning from an app does not repeat the animation.
+Overlapping launcher LED burst — 2026-12-17
+===========================================
+Final runtime source 61bf88d runs one left-to-right burst after each menu's
+first presented frame, including every return from an application. Each lamp
+uses a 0.15-second sine-squared pulse, starting 0.075 seconds apart, for a
+1.125-second total. Adjacent fade-out/fade-in envelopes overlap at constant
+combined intensity. The sole panel sampler encodes independent lamp levels
+with pulse-density modulation. Shared hardware LED brightness and the screen
+brightness are never changed by the burst. Completion and cancellation clear
+the entire lamp word; normal application LED updates cancel the fade mode.
 
-Local host suite: 174 tests, 15 platform-dependent cases skipped. Synthetic
-checks cover lamp coverage/order, fade shape, panel transmission barriers,
-completion, early cancellation, zero normal brightness, unsupported PWM,
-write/transfer faults, exact brightness restoration and countdown cancellation.
-Physical testing and deployment were deferred at the owner's request. Visible
-intensity, spatial order and smoothness remain unverified on the instrument.
+Host suite: 178 tests, 16 platform-dependent cases skipped. Tests cover overlap,
+leading/trailing fades, all 14 lamp peaks, output intensity averages, retained
+fractional density across updates, invalid requests, normal lamp updates,
+clear/cancel, countdown and the all-off transmission barrier. On the physical
+GR-2, all 13 targeted synthetic tests passed, including a real Linux supervisor
+process fixture that delays menu readiness and verifies one burst at startup
+and one on app return. The production UI sends readiness after SDL present.
+
+Physical GR-2 production checks, with temporary transfer tracing:
+- Startup: 1.126 seconds, 2347 captured transfers (2084/s).
+- Return from Cutglass: 1.128 seconds, 2367 transfers (2099/s).
+- All 14 lamp onsets followed the documented panel order. Every adjacent pair
+  had simultaneous nonzero envelopes and independently emitted intermediate
+  intensities. Total emitted samples per lamp differed from its requested
+  envelope integral by at most 1.038 samples in either capture.
+- Both bursts ended with the actual transmitted word ff ff ff ff ff ff ff ff.
+  Shared lighting configuration remained unchanged. No repeated burst occurred
+  while a menu remained open.
+- Temporary entry-point instrumentation was restored byte-for-byte, and tracing
+  removed itself from the active reader after the second capture. The installed
+  checksum manifest verified afterward. Launcher configuration, favourites,
+  application metadata, saved preferences and recordings remained unchanged.
+  Cutglass reopened successfully, reporting zero xruns after reopening.
+
+These are transport and software checks on the instrument, not photometric
+measurements or a manual acceptance of the final visible smoothness. The earlier
+single-lamp prototype is superseded by this implementation.
 
 LED-only final scope — 2026-12-17
 =================================
