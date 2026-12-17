@@ -1,3 +1,11 @@
+LED-only final scope — 2026-12-17
+=================================
+The owner withdrew Display Off. The app exposes only Blank, Bouncing Vinyl and
+Game of Life, and the final saver protocol controls panel LEDs only. It rejects
+unknown fields and cannot override the backlight. Prototype backlight-off tests
+below are historical, not a feature of the final implementation. Revised builds
+and instrument checks follow before deployment completion.
+
 Temporary saver lighting — 2026-12-17
 =====================================
 Implemented launcher-owned, leased backlight-off and relative LED profiles.

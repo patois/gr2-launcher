@@ -79,11 +79,11 @@ if os.environ['TEST_CASE']=='brightness':
 if os.environ['TEST_CASE'].startswith('saver-'):
  import json,socket
  s=socket.socket(fileno=int(os.environ['GR2_LAUNCHER_INPUT_FD']))
- s.sendall((json.dumps(dict(type='screen_saver',id=8,active=True,display_off=True,dim_leds='OFF',idle_since=time.monotonic()))+'\\n').encode())
+ s.sendall((json.dumps(dict(type='screen_saver',id=8,active=True,dim_leds='OFF',idle_since=time.monotonic()))+'\\n').encode())
  data=b''
  while b'\\n' not in data:data+=s.recv(65536)
  msg=json.loads(data.split(b'\\n')[0]);assert msg['type']=='screen_saver' and msg['active'] and not msg['error']
- assert Path('screen-brightness').read_text()=='0' and Path('led-brightness').read_text()=='0'
+ assert Path('screen-brightness').read_text()=='71' and Path('led-brightness').read_text()=='0'
  Path('saver-applied').touch()
  if os.environ['TEST_CASE']=='saver-crash':os._exit(9)
  if os.environ['TEST_CASE']=='saver-disconnect':s.close();time.sleep(.4);assert Path('saver-restored').exists()

@@ -43,19 +43,18 @@ class Brightness:
             except (OSError,ValueError):pass
         return dict(type='screen_saver',id=message.get('id'),active=bool(self.saver_saved),values=values,error=error or self.saver_error)
     def saver_request(self,message):
-        active=message.get('active');off=message.get('display_off',False);dim=message.get('dim_leds','DISABLED');now=self.clock()
-        if type(active) is not bool or type(off) is not bool or type(dim) is not str or dim not in DIM_LEDS:raise ValueError('Invalid screen saver lighting state')
+        active=message.get('active');dim=message.get('dim_leds','DISABLED');now=self.clock()
+        if set(message)-{'type','id','active','dim_leds','idle_since'} or type(active) is not bool or type(dim) is not str or dim not in DIM_LEDS:raise ValueError('Invalid screen saver lighting state')
         if not active:
             self.saver_deadline=0.;self.restore_saver(now);return self.saver_reply(message)
         since=message.get('idle_since')
         if type(since) not in (int,float) or not math.isfinite(since) or not 0<=since<=now+1:raise ValueError('Invalid screen saver timestamp')
         if since<self.wake_at:
             self.restore_saver(now);return self.saver_reply(message,'Wake input superseded saver request')
-        config=(off,dim)
+        config=dim
         if self.saver_saved and config!=self.saver_config:
             if not self.restore_saver(now):return self.saver_reply(message)
         effects={}
-        if off:effects['screen_brightness']=0.
         if dim!='DISABLED':effects['led_brightness']=DIM_LEDS[dim]
         try:
             # Prepare every target before the first write. Keep the original raw
@@ -65,7 +64,7 @@ class Brightness:
                 if key in self.saver_saved:path,maximum,raw=self.saver_saved[key]
                 else:
                     path,maximum=self.target(key);raw=int(path.read_text())
-                    if not 0<=raw<=maximum or key=='screen_brightness' and raw==0:raise OSError('No restorable lighting level')
+                    if not 0<=raw<=maximum:raise OSError('No restorable lighting level')
                 targets[key]=(path,maximum,raw)
             if config!=self.saver_config:
                 self.saver_saved.update(targets)
@@ -107,7 +106,7 @@ class Brightness:
                 if key in self.saver_saved:
                     if path!=self.saver_saved[key][0]:raise OSError('Lighting target changed while sleeping')
                     self.saver_saved[key]=(path,maximum,raw)
-                    factor=0. if key=='screen_brightness' else DIM_LEDS[self.saver_config[1]]
+                    factor=DIM_LEDS[self.saver_config]
                     path.write_text(str(round(raw*factor)))
                 else:path.write_text(str(raw))
             except (OSError,ValueError) as error:errors[key]=str(error)
