@@ -40,3 +40,69 @@ class Tests(unittest.TestCase):
         result=self.lights.request(dict(values=dict(led_brightness=.9)))
         self.assertIn('led_brightness',result['errors']);self.assertNotIn('led_brightness',result['values'])
         self.assertEqual(self.files(),before)
+
+    def saver(self,off=True,dim='DISABLED',since=20):
+        self.lights.clock=lambda:20.;self.lights.wake_at=10.
+        return self.lights.saver_request(dict(id=9,active=True,display_off=off,dim_leds=dim,idle_since=since))
+    def test_saver_preserves_logical_brightness_and_restores_exact_raw_levels(self):
+        result=self.saver(dim='OFF');self.assertTrue(result['active']);self.assertIsNone(result['error'])
+        self.assertEqual((self.screen/'brightness').read_text(),'0');self.assertEqual((self.pwm/'duty_cycle').read_text(),'0')
+        before=self.files();query=self.lights.request(dict(values={}))
+        self.assertEqual(self.files(),before);self.assertEqual(query['values']['screen_brightness'],71/255)
+        self.assertEqual(query['values']['led_brightness'],.062745)
+        self.lights.activity(21.)
+        self.assertFalse(self.lights.saver_saved);self.assertEqual((self.screen/'brightness').read_text(),'71')
+        self.assertEqual((self.pwm/'duty_cycle').read_text(),'62745')
+        stale=self.lights.saver_request(dict(active=True,display_off=True,idle_since=20.))
+        self.assertFalse(stale['active']);self.assertIn('superseded',stale['error'])
+    def test_led_profiles_are_relative_and_never_change_pwm_configuration(self):
+        for mode,expected in (('DISABLED',62745),('OFF',0),('LOW INTENSITY',15686),('MEDIUM INTENSITY',31372)):
+            with self.subTest(mode=mode):
+                self.saver(off=False,dim=mode)
+                self.assertEqual((self.screen/'brightness').read_text(),'71')
+                self.assertEqual(int((self.pwm/'duty_cycle').read_text()),expected)
+                self.lights.restore_saver();self.assertEqual((self.pwm/'duty_cycle').read_text(),'62745')
+        self.assertEqual((self.pwm/'period').read_text(),'1000000');self.assertEqual((self.pwm/'enable').read_text(),'1')
+        self.assertEqual((self.pwm/'polarity').read_text(),'inversed')
+    def test_lease_expiry_and_cumulative_analog_motion_restore_without_app_cooperation(self):
+        self.saver(dim='OFF');self.lights.tick(22.99);self.assertTrue(self.lights.saver_saved)
+        self.lights.tick(23.);self.assertFalse(self.lights.saver_saved)
+        self.saver();self.lights.analog((2,1000));self.lights.analog((2,1100));self.lights.analog((2,1255))
+        self.assertTrue(self.lights.saver_saved)
+        self.lights.analog((2,1256));self.assertFalse(self.lights.saver_saved)
+    def test_saver_preflight_failure_and_malformed_requests_do_not_touch_outputs(self):
+        (self.pwm/'polarity').write_text('normal');before=self.files()
+        result=self.saver(dim='OFF');self.assertFalse(result['active']);self.assertTrue(result['error'])
+        self.assertEqual(before,self.files())
+        for fields in (dict(active=1),dict(active=True,idle_since=float('nan')),dict(active=True,idle_since=20,dim_leds='bad')):
+            with self.assertRaises(ValueError):self.lights.saver_request(fields)
+            self.assertEqual(before,self.files())
+    def test_persistent_edits_during_saver_change_the_restore_target_without_lighting_display(self):
+        self.saver(dim='LOW INTENSITY')
+        reply=self.lights.request(dict(values=dict(screen_brightness=.8,led_brightness=.8)))
+        self.assertFalse(reply['errors']);self.assertEqual(reply['values']['screen_brightness'],.8)
+        self.assertEqual((self.screen/'brightness').read_text(),'0');self.assertEqual((self.pwm/'duty_cycle').read_text(),'200000')
+        self.lights.restore_saver();self.assertEqual((self.screen/'brightness').read_text(),'204')
+        self.assertEqual((self.pwm/'duty_cycle').read_text(),'800000')
+    def test_partial_apply_error_rolls_back_both_outputs(self):
+        from unittest.mock import patch
+        write=Path.write_text
+        def fail(path,data,*args,**kwargs):
+            if path==self.pwm/'duty_cycle' and data=='0':raise OSError('Write interrupted')
+            return write(path,data,*args,**kwargs)
+        with patch.object(Path,'write_text',fail):reply=self.saver(dim='OFF')
+        self.assertFalse(reply['active']);self.assertEqual(reply['error'],'Write interrupted')
+        self.assertEqual((self.screen/'brightness').read_text(),'71');self.assertEqual((self.pwm/'duty_cycle').read_text(),'62745')
+
+    def test_failed_restoration_is_retained_and_retried_after_the_fault_clears(self):
+        from unittest.mock import patch
+        self.saver();write=Path.write_text
+        def fail(path,data,*args,**kwargs):
+            if path==self.screen/'brightness' and data!='0':raise OSError('Temporary write fault')
+            return write(path,data,*args,**kwargs)
+        with patch.object(Path,'write_text',fail):
+            self.lights.activity(21.);self.assertTrue(self.lights.saver_saved)
+            result=self.lights.request(dict(values={}))
+            self.assertEqual(result['values']['screen_brightness'],71/255)
+        self.lights.tick(21.3)
+        self.assertFalse(self.lights.saver_saved);self.assertEqual((self.screen/'brightness').read_text(),'71')

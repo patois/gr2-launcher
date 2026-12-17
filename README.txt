@@ -329,3 +329,17 @@ application/data path. The supervisor updates a JSON snapshot at most once per
 second with sample/gap counts and the last 256 Operator phase transitions.
 Without that variable, no diagnostic file is written. Electrical sample timing
 is not an end-to-end control/audio latency measurement.
+
+
+Temporary saver lighting
+------------------------
+Compatible apps can request backlight-off and LED dimming through the existing
+hardware-owner input socket. The launcher retains normal raw levels and restores
+them on wake input, app exit/disconnection, expired requests and normal cleanup.
+A three-second lease bounds an unrefreshed request; the app renews once per
+second. Stale requests cannot undo a newer wake. Normal brightness/preferences,
+logical lamp states, shared volume and PWM configuration remain independent.
+Low/Medium LED profiles use 25%/50% of the normal level; Disabled leaves it alone.
+Display Off disables the backlight, while Blank draws black with the backlight
+on. Neither powers down the instrument or stops audio. Power savings are not
+quantified. See APP_FORMAT.txt for capability, request, restore and error details.

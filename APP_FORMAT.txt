@@ -183,13 +183,14 @@ input socket. Querying performs no output writes:
   {"type":"brightness","id":1,"values":{}}
 Set one or both normalized levels (0..1):
   {"type":"brightness","id":2,"values":{"screen_brightness":0.3,"led_brightness":0.1}}
-Replies echo id and contain type=brightness, values with actual readback and
+Replies echo id and contain type=brightness, values with normal-level readback and
 errors keyed by setting. Unknown keys, booleans and non-finite numbers reject
 the entire request before any write. Valid output writes fail independently;
 readback/errors must govern UI feedback rather than assuming success.
 
 Screen requests clamp to 6..100 percent, panel LEDs to 1..100 percent, rounded
-up at the minimum byte step so neither can be switched fully off. The owner
+up at the minimum byte step so normal brightness edits cannot switch either fully off. The leased saver
+operation below is the explicit temporary exception. The owner
 only supports the ws_touchscreen backlight with max_brightness=255 and existing
 pwmchip0/pwm0 with a 1-ms period, inversed polarity and enable=1. Unsupported
 outputs remain unavailable; the owner never exports, enables, changes polarity
@@ -201,6 +202,44 @@ and restore them only after a capability query; do not overwrite current device
 levels with fabricated defaults. Older launchers ignore these requests. Keep
 brightness controls unavailable until a valid reply arrives. Coalesce pending
 edits, retain unsent socket bytes and ignore superseded replies.
+
+Temporary screen saver lighting (leased hardware-owner operation)
+----------------------------------------------------------------
+Brightness replies advertise saver_supported=true on compatible launchers.
+An application may then send, over the same input socket:
+  {"type":"screen_saver","id":3,"active":true,"display_off":true,
+   "dim_leds":"LOW INTENSITY","idle_since":12345.6}
+Use the actual monotonic time of the app's last input for idle_since; the
+number above is illustrative. dim_leds accepts DISABLED, OFF, LOW INTENSITY,
+or MEDIUM INTENSITY. Disabled leaves LED hardware untouched; Off uses zero
+PWM duty; Low and Medium use 25% and 50% of the normal raw LED duty. display_off
+uses zero LCD backlight brightness. These are temporary overrides, independent
+of normal brightness minimums and logical lamp assignments. They do not disable
+PWM, change polarity/period, power down the LCD controller or stop audio.
+
+The owner records every affected normal raw level before writing. It verifies
+application/readback, rolls back a partial error, and replies with type,
+id, active, values (actual temporary normalized readbacks), and error. The
+normal brightness API continues reporting configured/restorable levels during
+an override, advertising saver_active=true; it never saves the temporary zeros
+as normal app preferences. Explicit normal brightness changes update the
+restore target while retaining the temporary lighting profile.
+
+Refresh an active request once per second; its lease expires after three
+seconds. Send active=false to restore immediately. The hardware owner also
+restores independently on panel/touch input, meaningful fader/Master/Phones
+movement, app socket loss, app exit and normal owner cleanup. Analog wake uses
+cumulative 256-count movement from the last meaningful 16-bit sample to reject
+noise without losing slow travel. Requests with idle_since older than the
+owner's most recent input are rejected so a queued stale request cannot undo a
+wake. Failed restores retain the original targets and retry, including while
+the menu is visible. A new app cannot discard pending restore targets.
+
+The app must still consume its own wake gesture so waking does not trigger a
+transport/parameter action. Gate this operation on the advertised capability;
+older launchers ignore it. Display Off turns off the backlight, not the unit.
+BLANK merely paints black with the backlight on. Actual power consumption is
+not measured by this API. Preserve the normal brightness controls/volume path.
 
 Panel events are queued by the single hardware owner with a source monotonic
 `timestamp`. Preserve it across application queues and use it for encoder

@@ -105,7 +105,7 @@ def run(config,root):
     old_handlers={}
     for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):
         old_handlers[sig]=signal.signal(sig,lambda *_:stop.__setitem__(0,True))
-    children=[];reader=panel=bridge=channel=touch=adc=volume=None;status=None
+    children=[];reader=panel=bridge=channel=touch=adc=volume=lights=None;status=None
     try:
         value=os.environ.get('GR2_BOOT_STATUS_FD')
         if value is not None:
@@ -140,6 +140,7 @@ def run(config,root):
             analog={};last_adc=last_analog=0
             while not stop[0]:
                 now=time.monotonic()
+                if lights:lights.tick(now)
                 file_result=files.poll()
                 if file_result is not None:
                     channel.send(dict(type='files',volumes=files.catalog(),busy=False,status=file_result))
@@ -218,7 +219,9 @@ def run(config,root):
                             elif name=='PRESET':selection='stock'
                 pointer_events=touch.poll()
                 if tools and hasattr(touch,'poll_contacts'):
-                    for event,stamp,precise in touch.poll_precise_contacts():channel.send(dict(type='touch_contact',event=event,timestamp=stamp,precise=precise,quantum=getattr(touch,'contact_quantum',None)))
+                    for event,stamp,precise in touch.poll_precise_contacts():
+                        if lights:lights.activity()
+                        channel.send(dict(type='touch_contact',event=event,timestamp=stamp,precise=precise,quantum=getattr(touch,'contact_quantum',None)))
                 for kind,x,y in pointer_events:
                     channel.send(dict(type='touch',event=(kind,x,y)))
                 if adc and now-last_adc>=.005:
@@ -250,6 +253,7 @@ def run(config,root):
                 adc=PanelADC()
             if shared_volume:
                 volume=SessionVolume(app.volume,adc)
+            if lights and lights.saver_saved and not lights.restore_saver():raise RuntimeError('Cannot restore previous saver lighting')
             lights=Brightness()
             app_analog={};last_adc=last_analog=0
             # Give udev/libinput the new virtual input devices before SDL enumerates.
@@ -274,16 +278,21 @@ def run(config,root):
             while not stop[0] and forced_return is None and application.poll() is None:
                 now=time.monotonic()
                 for event,source_stamp in panel.poll():
+                    lights.activity()
                     if event[0]=='recovery':forced_return=event[1];break
                     if channel:channel.send(dict(type='panel',event=event,timestamp=source_stamp))
                     bridge.event(event)
                 for event in touch.poll():
+                    lights.activity()
                     bridge.pointer(event)
                     if channel and not getattr(app,'input_multitouch',False):channel.send(dict(type='touch',event=event))
                 if channel and getattr(app,'input_multitouch',False):
-                    for event,stamp,precise in touch.poll_precise_contacts():channel.send(dict(type='touch_contact',event=event,timestamp=stamp,precise=precise,quantum=getattr(touch,'contact_quantum',None)))
+                    for event,stamp,precise in touch.poll_precise_contacts():
+                        if lights:lights.activity()
+                        channel.send(dict(type='touch_contact',event=event,timestamp=stamp,precise=precise,quantum=getattr(touch,'contact_quantum',None)))
                 if adc and now-last_adc>=.002:
                     sample=adc.read();last_adc=now
+                    lights.analog(sample)
                     if volume:volume.sample(sample)
                     if sample:app_analog[str(sample[0])]=sample[1]
                     if channel and now-last_analog>=.01:
@@ -292,17 +301,22 @@ def run(config,root):
                     try:
                         for msg in channel.poll():
                             if msg.get('type')=='leds':reader.set_leds(msg.get('values'))
+                            elif msg.get('type')=='screen_saver':
+                                try:channel.send(lights.saver_request(msg))
+                                except ValueError as error:channel.send(dict(type='screen_saver',id=msg.get('id'),active=bool(lights.saver_saved),error=str(error)))
                             elif msg.get('type')=='brightness':
                                 try:channel.send(lights.request(msg))
                                 except ValueError:channel.send(dict(type='brightness',id=msg.get('id'),values={},errors={'request':'Invalid brightness request'}))
                     except (RuntimeError,ConnectionError):
-                        channel.sock.close();channel=None
+                        lights.activity();channel.sock.close();channel=None
+                lights.tick(now)
                 bridge.tick(now)
                 if volume:volume.tick(now)
                 if now-last_ping>=1:
                     if status is not None:os.write(status,b'PING\n')
                     last_ping=now
                 time.sleep(.001)
+            lights.restore_saver()
             reader.clear_leds()
             result=application.returncode
             cleanup_children(children)
@@ -316,6 +330,7 @@ def run(config,root):
             first_menu=False
 
     finally:
+        if lights:lights.restore_saver()
         if 'files' in locals():files.executor.shutdown(wait=True)
         try:cleanup_children(children)
         finally:

@@ -76,6 +76,18 @@ if os.environ['TEST_CASE']=='brightness':
  msg=json.loads(data.split(b'\\n')[0])
  assert msg['type']=='brightness' and msg['id']==7 and msg['values']['screen_brightness']==0.6
  Path('brightness-received').touch()
+if os.environ['TEST_CASE'].startswith('saver-'):
+ import json,socket
+ s=socket.socket(fileno=int(os.environ['GR2_LAUNCHER_INPUT_FD']))
+ s.sendall((json.dumps(dict(type='screen_saver',id=8,active=True,display_off=True,dim_leds='OFF',idle_since=time.monotonic()))+'\\n').encode())
+ data=b''
+ while b'\\n' not in data:data+=s.recv(65536)
+ msg=json.loads(data.split(b'\\n')[0]);assert msg['type']=='screen_saver' and msg['active'] and not msg['error']
+ assert Path('screen-brightness').read_text()=='0' and Path('led-brightness').read_text()=='0'
+ Path('saver-applied').touch()
+ if os.environ['TEST_CASE']=='saver-crash':os._exit(9)
+ if os.environ['TEST_CASE']=='saver-disconnect':s.close();time.sleep(.4);assert Path('saver-restored').exists()
+ if os.environ['TEST_CASE']=='saver-lease':time.sleep(3.3);assert Path('saver-restored').exists()
 if os.environ['TEST_CASE']=='analog':
  import json,socket
  s=socket.socket(fileno=int(os.environ['GR2_LAUNCHER_INPUT_FD']))
@@ -105,6 +117,7 @@ from unittest.mock import patch
 sys.path.insert(0,sys.argv[1])
 from gr2launcher.discovery import App, DEFAULTS
 from gr2launcher import supervisor as s
+from gr2launcher.brightness import Brightness as HardwareBrightness
 root=Path.cwd()
 class Reader:
  def __init__(self,*args):self.created=time.monotonic()
@@ -114,10 +127,15 @@ class Reader:
  def clear_leds(self):pass
  def set_leds(self,values):pass
  def close(self):(root/'reader-closed').touch()
-class Brightness:
- def request(self,message):
-  assert message['values']=={'screen_brightness':.6}
-  return dict(type='brightness',id=message['id'],values={'screen_brightness':.6},errors={})
+class Brightness(HardwareBrightness):
+ def __init__(self):
+  super().__init__(root)
+  (root/'screen-brightness').write_text('71');(root/'led-brightness').write_text('62745')
+ def target(self,key):return (root/'screen-brightness',255) if key=='screen_brightness' else (root/'led-brightness',1000000)
+ def restore_saver(self,now=None):
+  had=bool(self.saver_saved);result=super().restore_saver(now)
+  if had and result:(root/'saver-restored').touch()
+  return result
 class Bridge:
  def __init__(self,*args):pass
  def event(self,*args):pass
@@ -141,7 +159,7 @@ class Volume:
  def close(self):(root/'volume-closed').touch()
 app=App('demo','Demo','','Test',root,[sys.executable,str(root/'app.py')],{},root)
 if os.environ['TEST_CASE']=='analog':app.input_events=app.input_analog=True
-if os.environ['TEST_CASE']=='brightness':app.input_events=True
+if os.environ['TEST_CASE']=='brightness' or os.environ['TEST_CASE'].startswith('saver-'):app.input_events=True
 if os.environ['TEST_CASE']=='shared-volume':app.volume='alsa'
 apps=[app]
 if os.environ['TEST_CASE'] in ('arrange','arrange-confirm','arrange-cancel'):apps.append(App('extra','Extra','','Test',root,[sys.executable,str(root/'app.py')],{},root))
@@ -158,6 +176,10 @@ print(json.dumps({'preferences':json.loads((root/'favourites.json').read_text())
                  'bridge_closed':(root/'bridge-closed').exists(),
                  'adc_closed':(root/'adc-closed').exists(),
                  'analog_received':(root/'analog-received').exists(),
+                 'saver_applied':(root/'saver-applied').exists(),
+                 'saver_restored':(root/'saver-restored').exists(),
+                 'screen_level':(root/'screen-brightness').read_text() if (root/'screen-brightness').exists() else None,
+                 'led_level':(root/'led-brightness').read_text() if (root/'led-brightness').exists() else None,
                  'brightness_received':(root/'brightness-received').exists(),
                  'volume_closed':(root/'volume-closed').exists(),
                  'volume_environment':(root/'volume-environment').exists(),
@@ -228,5 +250,13 @@ print(json.dumps({'preferences':json.loads((root/'favourites.json').read_text())
     def test_menu_crash_releases_hardware(self):self.assertIsInstance(self.session('ui-crash')['result'],str)
     def test_menu_stall_releases_hardware(self):self.assertIn('responding',self.session('ui-stall')['result'])
 
+
+    def test_saver_lighting_restores_on_exit_crash_disconnect_and_lease_expiry(self):
+        for case in ('saver-exit','saver-crash','saver-disconnect','saver-lease'):
+            with self.subTest(case=case):
+                state=self.session(case)
+                self.assertEqual(state['result'],0)
+                self.assertTrue(state['saver_applied']);self.assertTrue(state['saver_restored'])
+                self.assertEqual(state['screen_level'],'71');self.assertEqual(state['led_level'],'62745')
 
 if __name__=='__main__':unittest.main()

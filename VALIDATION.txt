@@ -1,3 +1,17 @@
+Temporary saver lighting — 2026-12-17
+=====================================
+Implemented launcher-owned, leased backlight-off and relative LED profiles.
+Host suite: 166 tests completed, 15 platform-dependent cases skipped. Native
+Linux suite initially passed 165 tests (one ALSA environment case skipped),
+including real supervisor process fixtures for exit, crash, disconnection and
+lease expiry. The final extra restore-fault regression check is included in
+the forthcoming verified bundle build. Tests cover exact raw restoration,
+logical normal brightness during overrides, stale wake rejection, independent
+LED profiles, cumulative analog wake, malformed/preflight/partial-write errors,
+normal edits and restoration retry. No stock OS or PWM configuration is changed.
+Physical lighting/power behavior is not established by these fixtures; actual
+instrument deployment/readbacks follow when complete.
+
 Timestamped shared response API 2 — 2026-12-11
 ===============================================
 137 host checks completed; 13 platform-dependent checks skipped. Tests cover
