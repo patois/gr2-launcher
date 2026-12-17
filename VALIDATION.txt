@@ -2,15 +2,33 @@ Temporary saver lighting — 2026-12-17
 =====================================
 Implemented launcher-owned, leased backlight-off and relative LED profiles.
 Host suite: 166 tests completed, 15 platform-dependent cases skipped. Native
-Linux suite initially passed 165 tests (one ALSA environment case skipped),
-including real supervisor process fixtures for exit, crash, disconnection and
-lease expiry. The final extra restore-fault regression check is included in
-the forthcoming verified bundle build. Tests cover exact raw restoration,
+Debian 12 ARM64 verified bundle build passed all 166 tests with one ALSA
+environment case skipped, including actual supervisor process fixtures for
+exit, crash, disconnection and lease expiry, plus restore-fault retry. Tests cover exact raw restoration,
 logical normal brightness during overrides, stale wake rejection, independent
 LED profiles, cumulative analog wake, malformed/preflight/partial-write errors,
 normal edits and restoration retry. No stock OS or PWM configuration is changed.
-Physical lighting/power behavior is not established by these fixtures; actual
-instrument deployment/readbacks follow when complete.
+Physical GR-2, firmware 1.8.4: installed the two changed hardware-owner modules
+from source commit 4ad680c after verifying the installed source baseline and
+bundle checksums. Existing launcher configuration, favourites, app metadata,
+preferences and recordings were preserved. Other launcher modules remained
+unchanged; the installed checksum manifest audits the retained configuration.
+
+Protocol-driven instrument checks verified Blank retained brightness 56;
+Display Off set brightness and actual_brightness to zero. Normal LED duty 70588
+became 17647 (Low), 35294 (Medium) and 0 (Off), and returned to 70588 on wake.
+Logical lamp assignments, period/polarity/enable and saved normal brightness
+remained unchanged. Exit while dark restored backlight 56 and LED duty 70588.
+
+A 4.2-second whole-app SIGSTOP withheld renewals. The independent launcher lease
+restored both normal levels before SIGCONT; no app cooperation was available.
+This deliberately interrupted audio and induced two xruns; all normal saver
+modes had zero added xruns before this fault injection. User settings/transport
+were restored and the reopened application reported zero xruns. Software
+fixtures additionally cover crash and socket-loss cleanup; these were not
+relabelled as physical fault injections. Hand-operated touch/panel wake, visual
+LED brightness/flicker and actual electrical power savings remain unmeasured.
+No stock OS mount or filesystem edit was required.
 
 Timestamped shared response API 2 — 2026-12-11
 ===============================================
