@@ -25,10 +25,15 @@ class Menu:
         self.preference_error=''
         self.arrange=False;self.arrange_original=None;self.arrange_page=0;self.drag=None;self.pointer=None
         self.contact_start=None;self.star_contact=None;self.edge=None;self.edge_at=0
-        self.deadline=time.monotonic()+countdown if countdown else None
+        self.countdown_starts=time.monotonic()
+        self.deadline=self.countdown_starts+countdown if countdown else None
         self.rotation=0;self.warning_count=0
         self.input_check=False;self.tool_index=0;self.op_sign=-1;self.system=SystemInfo()
         self.files=None;self.tools=False;self.screen=None;self.contact_capacity=1;self.buttons={};self.turns={};self.analog={};self.last_input=''
+
+    def set_countdown(self,seconds,now,delay=0):
+        self.countdown_starts=now+delay
+        self.deadline=self.countdown_starts+seconds if seconds else None
 
     def interact(self):self.deadline=None
 
@@ -181,7 +186,7 @@ class Menu:
         if selected:sdl.rect(32,106,960,101,ORANGE,True)
         sdl.text('ORIGINAL SYNTH',55,124,4,ORANGE)
         sdl.text('CONTINUE TO THE GR-2',56,169,2,MUTED)
-        if self.deadline:
+        if self.deadline and time.monotonic()>=self.countdown_starts:
             remain=max(0,math.ceil(self.deadline-time.monotonic()))
             sdl.text('STARTING IN '+str(remain)+'S',752,151,2,ORANGE)
         else:sdl.text('URSENGINE',854,151,2,MUTED)
@@ -413,7 +418,7 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                         menu.rotation=msg['touch_rotation']
                         menu.op_sign=msg.get('op_sign',-1)
                         menu.contact_capacity=msg.get('contact_capacity',1)
-                        menu.deadline=now+msg['countdown_seconds'] if msg['countdown_seconds'] else None
+                        menu.set_countdown(msg['countdown_seconds'],now,msg.get('countdown_delay_seconds',0))
                     elif kind=='move' and not menu.tools:menu.move(msg['delta'])
                     elif kind=='activate' and not menu.tools:
                         if choose(menu.selected) is not None:return 0

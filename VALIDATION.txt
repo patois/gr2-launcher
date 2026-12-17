@@ -1,3 +1,20 @@
+Startup LED sweep — 2026-12-17
+================================
+Added a nonblocking, single-lamp fade sequence in panel order: top row, then
+Operator and the lower buttons. Each pulse lasts 0.8 seconds; all 14 known
+lamp outputs finish off. Uses only the existing LED duty attribute and restores
+its exact saved value, leaving PWM configuration and screen brightness alone.
+The initial automatic countdown waits for the sweep. Early selection cancels
+it, flushes the all-off word and restores brightness before launching an app.
+Returning from an app does not repeat the animation.
+
+Local host suite: 174 tests, 15 platform-dependent cases skipped. Synthetic
+checks cover lamp coverage/order, fade shape, panel transmission barriers,
+completion, early cancellation, zero normal brightness, unsupported PWM,
+write/transfer faults, exact brightness restoration and countdown cancellation.
+Physical testing and deployment were deferred at the owner's request. Visible
+intensity, spatial order and smoothness remain unverified on the instrument.
+
 LED-only final scope — 2026-12-17
 =================================
 The owner withdrew Display Off. The app exposes only Blank, Bouncing Vinyl and

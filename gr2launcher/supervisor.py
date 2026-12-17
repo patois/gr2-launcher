@@ -17,6 +17,7 @@ from .panel_input import PanelInput
 from .touch import Touch
 from .volume import SessionVolume
 from .brightness import Brightness
+from .startup_leds import StartupLEDs
 
 
 class Channel:
@@ -106,6 +107,7 @@ def run(config,root):
     for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):
         old_handlers[sig]=signal.signal(sig,lambda *_:stop.__setitem__(0,True))
     children=[];reader=panel=bridge=channel=touch=adc=volume=lights=None;status=None
+    startup=None
     try:
         value=os.environ.get('GR2_BOOT_STATUS_FD')
         if value is not None:
@@ -124,6 +126,7 @@ def run(config,root):
             # Ignore buttons still held across app/menu transitions.
             if panel:panel.close()
             panel=PanelInput(reader,config['recovery_seconds'])
+            if first_menu:startup=StartupLEDs(reader,panel,time.monotonic())
             a,b=socket.socketpair()
             try:
                 ui=subprocess.Popen([sys.executable,'-I',str(root/'launcher.py'),'--ui-fd',str(b.fileno())],
@@ -134,6 +137,7 @@ def run(config,root):
             channel=Channel(a)
             channel.send(dict(type='preferences',error=favourites.error))
             channel.send(dict(type='config',countdown_seconds=config['countdown_seconds'] if first_menu else 0,
+                              countdown_delay_seconds=max(0,startup.started+startup.duration-time.monotonic()) if startup and not startup.done else 0,
                               touch_rotation=0,op_sign=config['op_sign'],contact_capacity=getattr(touch,'capacity',1)))
             started=last_ui=time.monotonic();last_ping=0;last_scan=0
             apps={};previous=None;ready=False;selection=None;tools=False;arrangement=None
@@ -141,6 +145,7 @@ def run(config,root):
             while not stop[0]:
                 now=time.monotonic()
                 if lights:lights.tick(now)
+                if startup:startup.tick(now)
                 file_result=files.poll()
                 if file_result is not None:
                     channel.send(dict(type='files',volumes=files.catalog(),busy=False,status=file_result))
@@ -237,6 +242,9 @@ def run(config,root):
                     if status is not None:os.write(status,b'PING\n')
                     last_ping=now
                 time.sleep(.001)
+            if startup:
+                panel.close();panel=None
+                startup.close(flush=True);startup=None
             # GUI exits after selection; ensure every display-owning child is gone
             # before starting a new display client.
             cleanup_children(children,.4)
@@ -273,6 +281,7 @@ def run(config,root):
             children.append(application)
             if getattr(app,'input_multitouch',False):touch.reset_contacts()
             print('gr2-launcher: running '+app.id,flush=True)
+            if panel is None:panel=PanelInput(reader,config['recovery_seconds'])
             panel.discard_regular()
             forced_return=None
             while not stop[0] and forced_return is None and application.poll() is None:
@@ -351,7 +360,10 @@ def run(config,root):
                         try:
                             if panel:panel.close()
                         finally:
-                            if reader:reader.close()
+                            try:
+                                if startup:startup.close(flush=True)
+                            finally:
+                                if reader:reader.close()
                 finally:
                     if status is not None:os.close(status)
                     for sig,handler in old_handlers.items():signal.signal(sig,handler)

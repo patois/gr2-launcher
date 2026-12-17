@@ -83,7 +83,15 @@ preferences. A storage error appears at the bottom of the menu. If CONFIRM
 fails, the preview stays open so you can retry or cancel; the saved layout
 stays intact.
 
-PRESET chooses Original Synth. The 8-second default countdown is cancelled by
+At startup, each panel LED fades up and down once: the top row from left to
+right, followed by Operator and the lower buttons from left to right. Each
+pulse lasts 0.8 seconds (11.2 seconds total). All lamps finish off and the
+previous LED brightness is restored. The menu remains usable; selecting an
+entry early cancels the sweep and clears the lamps. It does not repeat when
+returning from an app. Unsupported LED PWM configurations skip the animation.
+
+PRESET chooses Original Synth. The 8-second default countdown follows the
+startup animation and is cancelled by
 interaction. Set countdown_seconds to 0 to keep the menu open indefinitely.
 Hold PLAY + PRESET for 3 seconds to stop an app and return to the launcher.
 Hold SHIFT + PLAY + PRESET for 3 seconds to stop it and start the stock synth.
