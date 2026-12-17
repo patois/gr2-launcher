@@ -20,8 +20,20 @@ LED-only final scope — 2026-12-17
 The owner withdrew Display Off. The app exposes only Blank, Bouncing Vinyl and
 Game of Life, and the final saver protocol controls panel LEDs only. It rejects
 unknown fields and cannot override the backlight. Prototype backlight-off tests
-below are historical, not a feature of the final implementation. Revised builds
-and instrument checks follow before deployment completion.
+below are historical, not a feature of the final implementation. Final source
+0ad5f01 passed all 166 native Debian 12 ARM64 bundle checks (one ALSA environment
+case skipped) and was deployed with existing configuration/favourites preserved.
+Physical protocol checks verified LED-only Low/Medium/Off, unchanged backlight,
+wake restoration, and independent expiry of one unrefreshed LED request while
+audio continued. A retired backlight-off field is rejected before writes.
+
+Final LED-only physical completion: normal duty 70588 read 17647/35294 for
+Low/Medium, and Off read zero. Every final saver retained backlight brightness
+56. One non-renewed LED request on the supported app socket restored duty
+independently after 2.995 seconds while the app/audio continued without xruns.
+App exit during LED Off also restored normal duty. The final Type/LED/timeout
+choices persisted on reopen; original preferences, brightness and transport
+were restored. No LCD backlight-off operation is exposed by this API.
 
 Temporary saver lighting — 2026-12-17
 =====================================
