@@ -88,8 +88,8 @@ a single quick fade burst: the top row from left to
 right, followed by Operator and the lower buttons from left to right. Each
 pulse lasts 0.08 seconds (1.12 seconds total). All lamps finish off and the
 previous LED brightness is restored. The menu remains usable; selecting an
-entry early cancels the sweep and clears the lamps. It does not repeat when
-returning from an app. Unsupported LED PWM configurations skip the animation.
+entry early cancels the sweep and clears the lamps. Each return from an app
+replays the burst once after the launcher screen appears. Unsupported LED PWM configurations skip the animation.
 
 PRESET chooses Original Synth. The 8-second default countdown follows the
 startup animation and is cancelled by

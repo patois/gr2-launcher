@@ -169,7 +169,7 @@ def run(config,root):
                         ready=True
                         print('gr2-launcher: menu ready; '+str(len(apps))+' entries',flush=True)
                         # UI sends ready only after presenting its first frame.
-                        if first_menu:startup=StartupLEDs(reader,panel,time.monotonic())
+                        startup=StartupLEDs(reader,panel,time.monotonic())
                     elif kind=='choose':
                         if not files.busy:selection=msg.get('id');break
                     elif kind=='arrange':
