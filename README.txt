@@ -86,10 +86,20 @@ stays intact.
 Each time the launcher screen appears, its LEDs make one quick left-to-right
 burst: the top row, followed by Operator and the lower buttons. Adjacent fades
 overlap, so the next LED brightens while the previous one fades out. Each pulse
-lasts 0.15 seconds, starting 0.075 seconds apart (1.125 seconds total). All lamps
+lasts 0.12 seconds, starting 0.04 seconds apart (0.64 seconds total). Three
+adjacent pulses overlap; the panel sampling worker evaluates their envelopes
+on every transfer, so menu work cannot hold a stale fade level. All lamps
 finish off. The shared LED brightness setting remains unchanged. The menu stays
 usable; selecting an entry early cancels the burst and clears the lamps. Every
 return from an app replays it once, after the launcher screen is presented.
+
+On hardware startup the supervisor also prepares a missing panel LED PWM
+channel using the saved stock LED brightness. It verifies the BCM2835 PWM
+controller and sets the stock 1-ms inversed output before starting apps. An
+already exported channel or matching retained live output is preserved.
+Brightness queries remain read-only,
+and apps continue to use the launcher brightness API. Missing or invalid stock
+settings produce an error rather than an invented brightness default.
 
 PRESET chooses Original Synth. The 8-second default countdown follows the
 startup animation and is cancelled by

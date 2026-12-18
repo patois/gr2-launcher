@@ -1,3 +1,70 @@
+Cold-boot LED brightness and faster sweep — 2026-12-18
+=====================================================
+Implemented and installed: the hardware supervisor now prepares PWM0 before
+applications if the channel is absent. The previous brightness code required
+an export/configuration normally created inside ursengine, which is bypassed
+when booting straight into the launcher. Direct IDA MCP analysis of matching
+firmware 1.8.4 confirmed that setup and the stock saved led_brightness fraction.
+
+Startup checks the BCM2835 controller and reads the saved stock fraction before
+export; it configures only a fresh disabled channel. Existing channels and a
+matching retained live output keep their settings/duty. Physical testing exposed
+that sysfs unexport can retain an enabled hardware output, so that case is
+explicitly preserved. Missing/invalid settings fail without inventing a default;
+startup faults retry. Brightness IPC remains read-only on query and duty-only
+on normal LED edits. Cutglass remains a client of the sole hardware owner.
+
+Software validation: all 185 native Python tests pass on the physical GR-2;
+the host suite passes with 16 platform-dependent skips. Coverage includes fresh
+export, repeated export lifetimes, retained live duty, invalid/missing saved
+levels, unknown controller refusal, rollback/retry and background startup retry.
+The existing supervisor lifecycle, saver, input and brightness IPC checks pass.
+
+Physical firmware 1.8.4 protocol validation:
+- With the stock engine stopped and PWM0 unexported, the old precondition was
+  reproduced: a query reported LED brightness unavailable. The fixed supervisor
+  then exposed the retained live configuration without resetting its duty.
+- After a real reboot, PWM0 was absent at uptime 9.43 seconds. The production
+  supervisor initialized 1000000 ns / inversed / enabled and duty 62745 before
+  the menu was ready. The saved stock fraction was 0.065 (byte 16/255).
+- A one-shot external test selected Cutglass through launcher protocol messages
+  before Original Synth. Cutglass's first query returned both brightness values
+  with no errors; its own saved restore request then set LED duty 70588 and
+  backlight 56, again with no errors.
+- Further protocol requests for LED 20%, 80%, minimum 1% and maximum 100% read
+  back 200000, 800000, 11765 and 1000000. Duty 70588 was restored afterward;
+  screen brightness and the period/polarity/enable configuration did not change
+  during those LED edits. Cutglass's status reported no brightness errors.
+- The test returned from Cutglass to the launcher, then selected Original Synth
+  to recover USB networking. Test selection/brightness messages were automated;
+  this does not claim hand-operated encoder or touch acceptance.
+
+The sweep is now 0.64 seconds instead of 1.125 seconds, with 0.12-second
+sine-squared pulses 0.04 seconds apart. Up to three adjacent fades overlap.
+The panel sampling worker evaluates envelopes for each transfer, eliminating
+the supervisor's former 240-Hz snapshots and stale levels during menu work.
+A synthetic stalled-supervisor test verifies that the complete sweep and its
+final dark state still advance from panel samples alone.
+
+Physical startup/return captures after reboot: 1067/1309 transfers over
+0.640062/0.640129 seconds, with maximum per-lamp emitted-versus-requested
+sample-count error 0.972. Both ended in ff ff ff ff ff ff ff ff and preserved
+shared PWM configuration/duty. These are finite output traces, not photometric
+measurements, perceived-smoothness acceptance or real-time timing guarantees.
+
+The final source-only runtime bundle builds identically on the host and the
+physical instrument: SHA256
+8586b7350dc25f3b816505ac37b17194293cc2513dc37aed6c5e494cccdc58a5.
+The four installed modules and updated documentation match that checked source.
+All 25 entries in the installed checksum manifest verify. The existing USB
+integration entry, saved launcher configuration, favourites and app brightness
+preferences are preserved. The one-shot test entry was removed, the normal
+launcher is running, and the task staging/capture/diagnostic folder was deleted.
+No stock OS filesystem was remounted or changed by the update.
+
+Earlier records below are historical; their 1.125-second sweep and requirement
+for PWM to be pre-exported are superseded by this implementation.
+
 Overlapping launcher LED burst — 2026-12-17
 ===========================================
 Final runtime source 61bf88d runs one left-to-right burst after each menu's

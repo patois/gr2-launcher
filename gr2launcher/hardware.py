@@ -33,10 +33,15 @@ class PanelLEDs:
         # accumulators; replacing an envelope must retain fractional travel.
         previous=self.fade
         self.fade=(dict(values),previous[1] if previous is not None else {})
+    def set_envelope(self,envelope):
+        # Internal launcher envelope, evaluated by the sole SPI sampling owner.
+        # It must be bounded and non-blocking; never supplied by application IPC.
+        self.fade=(envelope,{})
     def wire(self):
         state=self.fade;word=self.word
         if state is not None:
             levels,errors=state;word=0
+            if callable(levels):levels=levels(time.monotonic())
             # Independent pulse-density modulation at the panel sample rate.
             # The shared hardware brightness remains at its configured value.
             for name,level in levels.items():
@@ -183,6 +188,8 @@ class Reader:
         if self.panel:self.panel.leds.update(values)
     def set_led_levels(self,values):
         if self.panel:self.panel.leds.set_levels(values)
+    def set_led_envelope(self,envelope):
+        if self.panel:self.panel.leds.set_envelope(envelope)
     def clear_leds(self):
         if self.panel:self.panel.leds.clear()
     def read(self):

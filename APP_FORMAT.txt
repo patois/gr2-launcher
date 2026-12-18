@@ -194,10 +194,19 @@ operation below is the temporary exception for LEDs; the screen minimum remains
 unchanged. The owner
 only supports the ws_touchscreen backlight with max_brightness=255 and existing
 pwmchip0/pwm0 with a 1-ms period, inversed polarity and enable=1. Unsupported
-outputs remain unavailable; the owner never exports, enables, changes polarity
-or changes the PWM period. Logical on/off lamp bits are independent.
+outputs remain unavailable. Brightness requests never export, enable, change
+polarity or change the PWM period. Logical on/off lamp bits are independent.
 
-No startup default or automatic reset is applied. Explicit changes remain in
+Before applications start, the hardware supervisor prepares PWM0 if the channel
+is absent after boot. This separate startup step verifies the BCM2835 controller
+and reads led_brightness from /media/internal/grmega_system.json, then exports
+channel 0 and establishes the stock period, duty, polarity and enable state.
+A matching retained live output exposed by export keeps its existing duty.
+It never reconfigures an existing channel, invents a startup level, changes
+pinmux or modifies stock settings. Startup faults retry every two seconds;
+brightness replies still require actual valid hardware readback.
+
+No fabricated startup default or automatic reset is applied. Explicit changes remain in
 effect when an app returns to the launcher. Apps may save their chosen levels
 and restore them only after a capability query; do not overwrite current device
 levels with fabricated defaults. Older launchers ignore these requests. Keep

@@ -140,6 +140,7 @@ class Reader:
  def clear_leds(self):pass
  def set_leds(self,values):pass
  def set_led_levels(self,values):pass
+ def set_led_envelope(self,envelope):pass
  def close(self):(root/'reader-closed').touch()
 class Brightness(HardwareBrightness):
  def __init__(self):

@@ -106,3 +106,111 @@ class Tests(unittest.TestCase):
             self.assertEqual(result['values']['led_brightness'],.062745)
         self.lights.tick(21.3)
         self.assertFalse(self.lights.saver_saved);self.assertEqual((self.screen/'brightness').read_text(),'71')
+
+class ColdStartTests(unittest.TestCase):
+    """Model sysfs export lifetime; this is not physical boot evidence."""
+    setUp=Tests.setUp
+    files=Tests.files
+
+    def cold(self,level=.065):
+        import json
+        import shutil
+        from unittest.mock import patch
+        shutil.rmtree(self.pwm)
+        self.chip=self.pwm.parent
+        (self.chip/'device/of_node').mkdir(parents=True)
+        (self.chip/'device/of_node/compatible').write_bytes(b'brcm,bcm2835-pwm\0')
+        for name,value in (('npwm','2'),('export',''),('unexport','')):(self.chip/name).write_text(value)
+        self.settings=self.root/'system.json';self.settings.write_text(json.dumps(dict(led_brightness=level)))
+        self.writes=[];write=Path.write_text
+        def sysfs(path,data,*args,**kwargs):
+            self.writes.append((path.name,data))
+            result=write(path,data,*args,**kwargs)
+            if path==self.chip/'export':
+                self.pwm.mkdir()
+                for name,value in (('period','0'),('duty_cycle','0'),('polarity','normal'),('enable','0')):write(self.pwm/name,value)
+            elif path==self.chip/'unexport':shutil.rmtree(self.pwm)
+            return result
+        self.addCleanup(patch.stopall)
+        patch.object(Path,'write_text',sysfs).start()
+
+    def initialize(self):
+        from gr2launcher.brightness import initialize_led_pwm
+        return initialize_led_pwm(self.root,self.settings,sleep=lambda _:None)
+
+    def test_cold_boot_initializes_before_query_and_app_saved_restore(self):
+        self.cold();before_screen=(self.screen/'brightness').read_bytes()
+        failed=self.lights.request(dict(values={}))
+        self.assertIn('led_brightness',failed['errors']);self.assertFalse(self.writes)
+        self.assertEqual(self.initialize(),62745)
+        self.assertEqual(self.writes,[('export','0'),('period','1000000'),('duty_cycle','62745'),('polarity','inversed'),('enable','1')])
+        before=self.files();reply=self.lights.request(dict(values={}))
+        self.assertFalse(reply['errors']);self.assertEqual(reply['values']['led_brightness'],.062745)
+        self.assertEqual(before,self.files())
+        restored=self.lights.request(dict(values=dict(led_brightness=.8)))
+        self.assertFalse(restored['errors']);self.assertEqual(restored['values']['led_brightness'],.8)
+        self.assertEqual((self.screen/'brightness').read_bytes(),before_screen)
+        # A new kernel export lifetime must work again without running the synth.
+        (self.chip/'unexport').write_text('0');self.assertEqual(self.initialize(),62745)
+        self.assertFalse(self.lights.request(dict(values={}))['errors'])
+
+    def test_warm_start_preserves_existing_level_without_reading_stock_settings(self):
+        from gr2launcher.brightness import initialize_led_pwm
+        before=self.files()
+        self.assertIsNone(initialize_led_pwm(self.root,self.root/'missing-settings'))
+        self.assertEqual(before,self.files())
+        (self.pwm/'polarity').write_text('normal');before=self.files()
+        self.assertIsNone(initialize_led_pwm(self.root,self.root/'missing-settings'))
+        self.assertEqual(before,self.files());self.assertIn('led_brightness',self.lights.request({})['errors'])
+
+    def test_invalid_or_missing_saved_level_never_exports_or_invents_a_default(self):
+        import json
+        self.cold()
+        for value in (None,True,0,-1,1.1,'0.5',float('nan')):
+            self.settings.write_text(json.dumps(dict(led_brightness=value)));self.writes.clear()
+            with self.assertRaises(ValueError):self.initialize()
+            self.assertFalse(self.writes);self.assertFalse(self.pwm.exists())
+        self.settings.unlink()
+        with self.assertRaises(OSError):self.initialize()
+        self.assertFalse(self.writes)
+
+    def test_unknown_controller_is_never_exported(self):
+        self.cold();(self.chip/'device/of_node/compatible').write_bytes(b'unknown-pwm\0')
+        with self.assertRaises(OSError):self.initialize()
+        self.assertFalse(self.writes)
+
+    def test_partial_initialization_is_unexported_and_can_retry(self):
+        from unittest.mock import patch
+        self.cold();write=Path.write_text
+        def fail(path,data,*args,**kwargs):
+            if path==self.pwm/'polarity':raise OSError('Temporary startup fault')
+            return write(path,data,*args,**kwargs)
+        with patch.object(Path,'write_text',fail):
+            with self.assertRaisesRegex(OSError,'Temporary startup fault'):self.initialize()
+        self.assertFalse(self.pwm.exists());self.assertEqual(self.writes[-1],('unexport','0'))
+        self.assertEqual(self.initialize(),62745)
+
+    def test_export_of_retained_live_hardware_preserves_its_duty(self):
+        from unittest.mock import patch
+        self.cold();write=Path.write_text
+        def retained(path,data,*args,**kwargs):
+            result=write(path,data,*args,**kwargs)
+            if path==self.chip/'export':
+                for name,value in (('period','1000000'),('duty_cycle','70588'),('polarity','inversed'),('enable','1')):
+                    (self.pwm/name).write_text(value)
+                self.writes.clear()
+            return result
+        with patch.object(Path,'write_text',retained):self.assertEqual(self.initialize(),70588)
+        self.assertFalse(self.writes)
+        self.assertEqual(self.lights.request({})['values']['led_brightness'],.070588)
+
+    def test_startup_fault_recovers_in_background_without_a_brightness_write_request(self):
+        from unittest.mock import patch
+        now=[10.];self.lights.clock=lambda:now[0]
+        with patch('gr2launcher.brightness.initialize_led_pwm',side_effect=[OSError('Controller not ready'),62745]) as prepare:
+            with self.assertRaisesRegex(OSError,'not ready'):self.lights.start_led_pwm()
+            self.lights.request({});self.assertEqual(prepare.call_count,1)
+            self.lights.tick(11.9);self.assertEqual(prepare.call_count,1)
+            now[0]=12.;self.lights.tick(12.)
+            self.assertEqual(prepare.call_count,2);self.assertIsNone(self.lights.pwm_retry_at)
+            self.lights.tick(14.);self.assertEqual(prepare.call_count,2)

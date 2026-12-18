@@ -114,6 +114,13 @@ def run(config,root):
             if os.environ.get('GR2_BOOT_PROTOCOL')!='1':raise RuntimeError('Unknown boot interface')
             status=int(value);os.set_inheritable(status,False);os.set_blocking(status,False)
         reader=Reader(config['platform'])
+        lights=Brightness()
+        if config['platform']=='hardware':
+            try:
+                raw=lights.start_led_pwm()
+                if raw is not None:print('gr2-launcher: initialized panel LED PWM; duty='+str(raw),flush=True)
+            except (OSError,ValueError) as error:
+                print('gr2-launcher: panel LED startup: '+str(error),file=sys.stderr,flush=True)
         touch=Touch(config['touch_rotation'],config.get('touch_device','auto'))
         # Stop only a competing splash display, never our parent synth service.
         subprocess.run(['systemctl','stop','splashscreen.service'],stdin=subprocess.DEVNULL,
@@ -263,7 +270,6 @@ def run(config,root):
             if shared_volume:
                 volume=SessionVolume(app.volume,adc)
             if lights and lights.saver_saved and not lights.restore_saver():raise RuntimeError('Cannot restore previous saver lighting')
-            lights=Brightness()
             app_analog={};last_adc=last_analog=0
             # Give udev/libinput the new virtual input devices before SDL enumerates.
             subprocess.run(['udevadm','settle','--timeout=1'],stdin=subprocess.DEVNULL,

@@ -1,9 +1,10 @@
 """Shared display/panel lighting, owned by the hardware supervisor.
 
 Firmware 1.8.4 uses the ws_touchscreen backlight and 1-ms inversed PWM0.
-Only existing brightness/duty attributes are written: no export, pinmux,
-period, polarity or enable changes. Opening/querying performs no writes.
+The supervisor explicitly prepares a missing PWM channel before applications.
+Opening/querying performs no writes; normal edits change only brightness/duty.
 """
+import json
 import math
 import time
 from pathlib import Path
@@ -12,10 +13,60 @@ LIMITS={'screen_brightness':(.06,1.),'led_brightness':(.01,1.)}
 
 DIM_LEDS={'DISABLED':None,'OFF':0.,'LOW INTENSITY':.25,'MEDIUM INTENSITY':.5}
 
+
+def initialize_led_pwm(root=Path('/sys/class'),settings=Path('/media/internal/grmega_system.json'),sleep=time.sleep):
+    """Replace the stock engine's cold-start setup, only for an absent channel.
+
+    Called by the hardware supervisor, never by brightness IPC or applications.
+    Preserve any existing channel, including unsupported configurations. Read
+    the owner's saved stock level before export; never invent a startup level.
+    """
+    chip=Path(root)/'pwm/pwmchip0';path=chip/'pwm0'
+    if path.exists():return None
+    compatible=(chip/'device/of_node/compatible').read_bytes().split(b'\0')
+    if b'brcm,bcm2835-pwm' not in compatible or int((chip/'npwm').read_text())!=2:
+        raise OSError('Unsupported panel PWM controller')
+    config=json.loads(Path(settings).read_text());level=config.get('led_brightness') if isinstance(config,dict) else None
+    if type(level) not in (int,float) or not math.isfinite(level) or not .01<=level<=1:
+        raise ValueError('Saved stock LED brightness unavailable')
+    # Stock 1.8.4 converts its saved fraction to a truncated command byte.
+    raw=round(int(level*255)/255*1000000)
+    (chip/'export').write_text('0')
+    try:
+        for _ in range(20):
+            if (path/'enable').exists():break
+            sleep(.005)
+        # sysfs unexport can retain an enabled hardware state. Re-exposing a
+        # matching live output must preserve its duty, not reset the level.
+        enabled=(path/'enable').read_text().strip()
+        if enabled=='1':
+            actual=int((path/'duty_cycle').read_text())
+            if ((path/'period').read_text().strip()=='1000000' and
+                (path/'polarity').read_text().strip()=='inversed' and 0<=actual<=1000000):return actual
+            raise OSError('Unsupported live panel PWM configuration')
+        if enabled!='0':raise OSError('Invalid panel PWM enable state')
+        for name,value in (('period','1000000'),('duty_cycle',str(raw)),('polarity','inversed'),('enable','1')):
+            (path/name).write_text(value)
+            if (path/name).read_text().strip()!=value:raise OSError('Panel PWM startup readback mismatch: '+name)
+    except (OSError,ValueError):
+        # Only undo the export performed by this call, never a preexisting one.
+        (chip/'unexport').write_text('0')
+        raise
+    return raw
+
+
 class Brightness:
     def __init__(self,root=Path('/sys/class'),clock=time.monotonic):
         self.root=Path(root);self.clock=clock;self.saver_saved={};self.saver_config=None
         self.saver_deadline=0.;self.retry_at=0.;self.wake_at=clock();self.analog_values={};self.saver_error=None
+        self.pwm_retry_at=None
+    def start_led_pwm(self):
+        try:raw=initialize_led_pwm(self.root)
+        except (OSError,ValueError):
+            self.pwm_retry_at=self.clock()+2.
+            raise
+        self.pwm_retry_at=None
+        return raw
     def restore_saver(self,now=None):
         now=self.clock() if now is None else now;errors=[]
         for key,(path,maximum,raw) in tuple(self.saver_saved.items()):
@@ -35,6 +86,9 @@ class Brightness:
         channel,value=sample;old=self.analog_values.setdefault(channel,value)
         if abs(value-old)>=256:self.analog_values[channel]=value;self.activity()
     def tick(self,now):
+        if self.pwm_retry_at is not None and now>=self.pwm_retry_at:
+            try:self.start_led_pwm()
+            except (OSError,ValueError):pass
         if self.saver_saved and now>=self.saver_deadline and now>=self.retry_at:self.restore_saver(now)
     def saver_reply(self,message,error=None):
         values={}
