@@ -50,6 +50,8 @@ class ToolsNavigationTests(unittest.TestCase):
             self.assertEqual(menu.tap(300,y),action)
         self.assertIsNone(menu.deadline);self.assertEqual(menu.selected,'stock')
         menu.op_sign=-1
+        menu.panel(('turn','OP',-1));self.assertEqual(menu.tool_index,3)
+        self.assertEqual(menu.panel(('button','OP_PUSH',False)),dict(type='usb-open'))
         menu.panel(('turn','OP',-1));self.assertEqual(menu.tool_index,0)
         self.assertIsNone(menu.panel(('button','PLAY',True)))
         self.assertEqual(menu.panel(('button','PLAY',False)),dict(type='input-open'))

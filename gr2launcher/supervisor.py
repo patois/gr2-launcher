@@ -18,6 +18,7 @@ from .touch import Touch
 from .volume import SessionVolume
 from .brightness import Brightness
 from .startup_leds import StartupLEDs
+from .usb_network import USBNetwork
 
 
 class Channel:
@@ -108,12 +109,14 @@ def run(config,root):
         old_handlers[sig]=signal.signal(sig,lambda *_:stop.__setitem__(0,True))
     children=[];reader=panel=bridge=channel=touch=adc=volume=lights=None;status=None
     startup=None
+    network=None
     try:
         value=os.environ.get('GR2_BOOT_STATUS_FD')
         if value is not None:
             if os.environ.get('GR2_BOOT_PROTOCOL')!='1':raise RuntimeError('Unknown boot interface')
             status=int(value);os.set_inheritable(status,False);os.set_blocking(status,False)
         reader=Reader(config['platform'])
+        network=USBNetwork(root)
         lights=Brightness()
         if config['platform']=='hardware':
             try:
@@ -141,6 +144,7 @@ def run(config,root):
                 children.append(ui)
             finally:b.close()
             channel=Channel(a)
+            last_network=None
             channel.send(dict(type='preferences',error=favourites.error))
             channel.send(dict(type='config',countdown_seconds=config['countdown_seconds'] if first_menu else 0,
                               countdown_delay_seconds=StartupLEDs.duration if first_menu else 0,
@@ -150,6 +154,10 @@ def run(config,root):
             analog={};last_adc=last_analog=0
             while not stop[0]:
                 now=time.monotonic()
+                network.tick(now)
+                current_network=network.snapshot()
+                if current_network!=last_network:
+                    channel.send(current_network);last_network=current_network
                 if lights:lights.tick(now)
                 if startup:startup.tick(now)
                 file_result=files.poll()
@@ -178,7 +186,11 @@ def run(config,root):
                         # UI sends ready only after presenting its first frame.
                         startup=StartupLEDs(reader,panel,time.monotonic())
                     elif kind=='choose':
-                        if not files.busy:selection=msg.get('id');break
+                        if not files.busy and not network.busy:selection=msg.get('id');break
+                    elif kind=='usb-network' and tools:
+                        try:network.request(msg)
+                        except ValueError as error:network.error=str(error)
+                        channel.send(network.snapshot())
                     elif kind=='arrange':
                         action=msg.get('action')
                         if action=='begin' and arrangement is None:arrangement=favourites.draft()
@@ -242,7 +254,7 @@ def run(config,root):
                     if sample:analog[str(sample[0])]=sample[1]
                     if now-last_analog>=.1:
                         channel.send(dict(type='analog',values=analog));last_analog=now
-                if selection is not None:break
+                if selection is not None and not network.busy:break
                 if ui.poll() is not None:raise RuntimeError('Menu exited before choosing an entry')
                 if (not ready and now-started>10) or (ready and now-last_ui>3):
                     raise RuntimeError('Menu stopped responding')
@@ -346,6 +358,7 @@ def run(config,root):
             first_menu=False
 
     finally:
+        if network:network.close()
         if lights:lights.restore_saver()
         if 'files' in locals():files.executor.shutdown(wait=True)
         try:cleanup_children(children)

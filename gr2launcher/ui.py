@@ -16,7 +16,8 @@ MUTED=(143,160,174)
 ORANGE=(246,174,88)
 TOOLS=(('INPUT CHECK','Buttons, encoders and faders','input-open'),
        ('SCREEN CHECK','Display patterns and touch','screen-test'),
-       ('APP FILE MANAGER','Browse and manage app files','files-open'))
+       ('APP FILE MANAGER','Browse and manage app files','files-open'),
+       ('USB NETWORK / SSH','Live connection and startup check','usb-open'))
 
 
 class Menu:
@@ -29,6 +30,8 @@ class Menu:
         self.deadline=self.countdown_starts+countdown if countdown else None
         self.rotation=0;self.warning_count=0
         self.input_check=False;self.tool_index=0;self.op_sign=-1;self.system=SystemInfo()
+        self.network_page=False;self.network_row=0
+        self.usb=dict(enabled=None,startup=False,busy=False,network=False,ssh=None,addresses=[],error='')
         self.files=None;self.tools=False;self.screen=None;self.contact_capacity=1;self.buttons={};self.turns={};self.analog={};self.last_input=''
 
     def set_countdown(self,seconds,now,delay=0):
@@ -64,6 +67,12 @@ class Menu:
     def tap(self,x,y):
         self.interact();x,y=self.coordinates(x,y)
         if self.tools:
+            if self.network_page:
+                if 806<=x<=992 and 20<=y<=90:return dict(type='usb-close')
+                for row,y0 in enumerate((150,282)):
+                    if 32<=x<=992 and y0<=y<y0+108:
+                        self.network_row=row;return self.network_toggle()
+                return None
             if self.files:return self.files.tap(x,y)
             if self.screen:return self.screen.tap(x,y)
             if self.input_check:
@@ -71,7 +80,9 @@ class Menu:
                 self.last_input='TOUCH '+str(x)+', '+str(y)
                 return None
             if 806<=x<=992 and 20<=y<=90:return 'back'
-            for i in range(len(TOOLS)):
+            if 632<=x<=992 and 516<=y<=559:
+                self.tool_index=3;return self.open_tool()
+            for i in range(3):
                 if 32<=x<608 and 110+i*130<=y<228+i*130:
                     self.tool_index=i;return self.open_tool()
             return None
@@ -236,12 +247,25 @@ class Menu:
         if action['type']=='screen-test':action['enabled']=True
         return action
 
+    def network_toggle(self):
+        if self.network_row==1:
+            return dict(type='usb-network',action='startup',enabled=not self.usb['startup'])
+        if not self.usb['busy'] and type(self.usb['enabled']) is bool:
+            return dict(type='usb-network',action='set',enabled=not self.usb['enabled'])
+
     def tool_move(self,delta):
         self.interact();self.tool_index=(self.tool_index+delta)%len(TOOLS)
 
     def panel(self,event):
         kind,name,value=event
         self.last_input=str(name)+' '+str(value)
+        if self.network_page:
+            self.interact()
+            if kind=='turn' and name=='OP':self.network_row=(self.network_row+value*self.op_sign)%2
+            elif kind=='button' and not value:
+                if name in ('PLAY','OP_PUSH'):return self.network_toggle()
+                if name=='PRESET':return dict(type='usb-close')
+            return None
         if self.files:
             if kind=='turn' and name=='OP':event=(kind,name,value*self.op_sign)
             return self.files.panel(event)
@@ -260,6 +284,7 @@ class Menu:
         elif kind=='turn':self.turns[name]=self.turns.get(name,0)+value
 
     def draw_tools(self,sdl):
+        if self.network_page:return self.draw_network(sdl)
         if self.files:return self.files.draw(sdl)
         if self.screen:return self.screen.draw(sdl)
         if not self.input_check:return self.draw_overview(sdl)
@@ -291,7 +316,7 @@ class Menu:
         sdl.clear();sdl.text('TOOLS',32,32,5,CYAN)
         sdl.text('CHECK YOUR INSTRUMENT / MANAGE YOUR APPS',32,78,2,MUTED)
         sdl.rect(806,24,186,55,(25,34,45));sdl.text('< APPS',830,42,3,CYAN)
-        for i,(title,description,_) in enumerate(TOOLS):
+        for i,(title,description,_) in enumerate(TOOLS[:3]):
             y=110+i*130;selected=i==self.tool_index
             sdl.rect(32,y,576,118,(28,55,59) if selected else (25,34,45))
             if selected:
@@ -330,8 +355,35 @@ class Menu:
             else:text=label.upper()+'  NOT MOUNTED'
             sdl.text(text,652,y,2,MUTED)
         sdl.rect(32,509,960,1,(51,65,78))
+        selected=self.tool_index==3
+        sdl.rect(632,516,360,43,(28,55,59) if selected else (25,34,45))
+        if selected:sdl.rect(632,516,360,43,CYAN,True)
+        sdl.text('USB NETWORK / SSH >',650,531,2,CYAN)
         sdl.text('OP: SELECT   PUSH / PLAY: OPEN',32,532,2)
         sdl.text('PLAY+PRESET: APPS   SHIFT+PLAY+PRESET: ORIGINAL SYNTH',32,568,2,MUTED)
+
+    def draw_network(self,sdl):
+        sdl.clear();sdl.text('USB NETWORK / SSH',32,32,3,CYAN)
+        sdl.rect(806,24,186,55,(25,34,45));sdl.text('< TOOLS',824,42,3,CYAN)
+        sdl.text('CURRENT DEVICE STATE / SAVED STARTUP PREFERENCE',32,100,2,MUTED)
+        enabled=self.usb['enabled'];busy=self.usb['busy']
+        states=('WORKING' if busy else ('UNAVAILABLE' if self.usb.get('error') else 'CHECKING') if enabled is None else 'ON' if enabled else 'OFF',
+                'ON' if self.usb['startup'] else 'OFF')
+        for row,(y,label,detail) in enumerate(((150,'USB NETWORK / SSH','Connect or disconnect USB networking now.'),
+                                              (282,'CHECK AT LAUNCHER START','Ensure USB networking and SSH are on at each launch.'))):
+            selected=self.network_row==row
+            sdl.rect(32,y,960,108,(28,55,59) if selected else (25,34,45))
+            if selected:sdl.rect(32,y,960,108,CYAN,True)
+            sdl.text(label,52,y+20,2,CYAN)
+            sdl.text(detail,52,y+66,2,MUTED)
+            sdl.text(states[row],824,y+24,2,ORANGE if busy and row==0 else CYAN)
+        address=', '.join(self.usb.get('addresses',[])) or 'NO USB IP ADDRESS'
+        sdl.text(address,32,415,2,CYAN,77)
+        ssh=self.usb.get('ssh')
+        sdl.text('SSH SERVICE: '+('UNKNOWN' if ssh is None else 'RUNNING' if ssh else 'STOPPED'),32,448,2,MUTED)
+        sdl.text('OFF keeps USB audio/MIDI and SSH on other interfaces.',32,481,2,MUTED)
+        sdl.text('Adding a missing network function reconnects USB audio/MIDI.',32,514,2,MUTED)
+        sdl.text(self.usb.get('error') or 'OP: SELECT   PUSH / PLAY: TOGGLE   PRESET: TOOLS',32,564,2,ORANGE if self.usb.get('error') else MUTED,78)
 
 
 def run(fd=None,preview=False,snapshot=None,demo=False):
@@ -359,6 +411,13 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
             elif action=='commit':menu.toggle_arrange()
             return None
         if isinstance(identity,dict):
+            if identity['type']=='usb-network' and identity.get('action')=='set':
+                # Mark the request pending immediately, before the owner can
+                # reply. Keep the actual ON/OFF value until hardware readback.
+                if menu.usb['busy']:return None
+                menu.usb=dict(menu.usb,busy=True)
+            if identity['type'] in ('usb-open','usb-close'):
+                menu.network_page=identity['type']=='usb-open';menu.interact();menu.cancel_drag();return None
             if identity['type'] in ('input-open','input-close'):
                 menu.input_check=identity['type']=='input-open';menu.interact();menu.cancel_drag();return None
             if identity['type']=='files-open':
@@ -390,10 +449,11 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
         if identity in ('tools','back'):
             if menu.files and menu.files.busy:return None
             menu.files=None
+            menu.network_page=False
             menu.tools=identity=='tools';menu.screen=None;menu.input_check=False;menu.interact();menu.cancel_drag();menu.arrange=False
             send({'type':'tools','enabled':menu.tools})
             return None
-        if menu.arrange or (menu.files and menu.files.busy):return None
+        if menu.arrange or (menu.files and menu.files.busy) or menu.usb['busy']:return None
         if connection:send({'type':'choose','id':identity})
         return 0
     try:
@@ -412,6 +472,7 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                     elif kind=='files':
                         if menu.files:menu.files.update(msg)
                     elif kind=='preferences':menu.preference_error=msg['error']
+                    elif kind=='usb-network':menu.usb=msg
                     elif kind=='arrange':
                         if menu.arrange and not msg['enabled']:menu.toggle_arrange()
                     elif kind=='config':
@@ -455,7 +516,12 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                     _,key,down=event
                     if down:
                         menu.interact();key_note='MAPPED KEY '+str(key)
-                        if menu.files and key==27:
+                        if menu.network_page and key==27:choose(dict(type='usb-close'))
+                        elif menu.network_page and key in (1073741905,1073741903,1073741906,1073741904):menu.network_row=1-menu.network_row
+                        elif menu.network_page and key in (13,32):
+                            action=menu.network_toggle()
+                            if action:choose(action)
+                        elif menu.files and key==27:
                             action=menu.files.panel(('button','PRESET',False))
                             if action:choose(action)
                         elif menu.files and key in (1073741905,1073741903):menu.files.step(1)
@@ -497,7 +563,7 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
             if menu.tick(now):dirty=True
             count=math.ceil(menu.deadline-now) if menu.deadline else -1
             if count!=last_count:dirty=True;last_count=count
-            if menu.deadline and now>=menu.deadline:return choose('stock')
+            if menu.deadline and now>=menu.deadline and not menu.usb['busy']:return choose('stock')
             if (dirty and now>=next_frame) or not ready:
                 if demo:
                     sdl.clear();sdl.text('INPUT CHECK',40,45,5,CYAN)

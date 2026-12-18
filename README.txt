@@ -208,9 +208,40 @@ PLAY+PRESET and SHIFT+PLAY+PRESET recovery gestures remain available.
 Touch is normalized from kernel axis ranges and transformed once according
 to touch_rotation; menu touch does not depend on SDL touch-to-mouse synthesis.
 
-The GR-2 configures its USB gadget network inside ursengine. On a cold boot,
-SSH over USB may be unavailable until Original Synth has run once. Service
-restarts after that retain the already configured USB network.
+TOOLS / USB NETWORK / SSH provides two independent switches:
+- USB NETWORK / SSH connects or disconnects USB networking now. Its displayed
+  value comes from the current kernel interface, IPv4 address and SSH service,
+  refreshed about every two seconds; it is not a remembered desired state.
+- CHECK AT LAUNCHER START saves whether every launcher process should check
+  and ensure USB networking/SSH is enabled. It defaults OFF. Turning this on
+  does not change the live switch immediately; the two settings are independent.
+  A manual OFF remains off for the current session, even with startup checking ON.
+
+Touch either row, or use OP to select and OP push/PLAY to toggle. PRESET or
+< TOOLS returns. Working/unknown states do not pretend that a change succeeded;
+readback and errors govern the live switch. Application starts wait while USB
+changes are running. Normal Tools checks never reset a healthy connection.
+
+OFF disconnects the USB network interface through NetworkManager. It preserves
+USB audio/MIDI functions and leaves SSH available on other interfaces. ON reuses
+an existing working connection and starts ssh.service only if needed. If a USB
+network function is missing, adding it reconnects the composite USB device,
+briefly interrupting USB audio/MIDI. The existing functions and descriptors are
+preserved. From a cold boot with no gadget, the launcher builds NCM plus the
+saved stock audio/MIDI mode (AudioOnly, MidiFiles or AudioMidiFiles). Unknown or
+ambiguous configurations produce an error instead of being replaced.
+
+The startup preference is stored in usb-network.json beside launch.sh; preserve
+it during updates along with config.json and favourites.json. No stock OS files,
+USB-mode preferences or persistent NetworkManager profiles are changed. Existing
+compatible profiles are reused; new connections use in-memory profiles only.
+This requires the stock configfs USB drivers, NetworkManager/nmcli, iproute2,
+udevadm and ssh.service; no additional Python package is needed.
+
+Original Synth still owns its own USB setup and can remove/recreate the gadget
+when selected, causing a USB/SSH reconnection. A stock mode without networking can leave USB SSH
+unavailable inside Original Synth. The launcher leaves the current
+USB setup in place on exit and finishes its own changes before handing over.
 
 Native applications such as GrainBrick can request input_events plus
 input_analog and controls none. They consume the launcher's optional JSON

@@ -132,6 +132,14 @@ from gr2launcher.discovery import App, DEFAULTS
 from gr2launcher import supervisor as s
 from gr2launcher.brightness import Brightness as HardwareBrightness
 root=Path.cwd()
+class Network:
+ busy=False
+ error=''
+ def __init__(self,*args):pass
+ def tick(self,*args):pass
+ def snapshot(self):return dict(type='usb-network',enabled=False,startup=False,busy=False,network=False,ssh=False,addresses=[],error='')
+ def request(self,*args):pass
+ def close(self):pass
 class Reader:
  def __init__(self,*args):self.created=time.monotonic()
  def read(self):
@@ -190,7 +198,7 @@ if os.environ['TEST_CASE']=='startup':s.StartupLEDs=Startup
 config=dict(DEFAULTS,platform='hardware',countdown_seconds=8,recovery_seconds=1)
 r,w=os.pipe()
 os.environ.update(GR2_BOOT_STATUS_FD=str(w),GR2_BOOT_PROTOCOL='1')
-with patch.object(s,'Brightness',Brightness),patch.object(s,'Reader',Reader),patch.object(s,'Bridge',Bridge),patch.object(s,'Touch',Touch),patch.object(s,'PanelADC',ADC),patch.object(s,'SessionVolume',Volume),\
+with patch.object(s,'USBNetwork',Network),patch.object(s,'Brightness',Brightness),patch.object(s,'Reader',Reader),patch.object(s,'Bridge',Bridge),patch.object(s,'Touch',Touch),patch.object(s,'PanelADC',ADC),patch.object(s,'SessionVolume',Volume),\
      patch.object(s,'storage_roots',lambda _:[]),patch.object(s,'discover',lambda _ :(apps,[])),\
      patch.object(s.subprocess,'run',lambda *a,**k:None):
  try:result=s.run(config,root)

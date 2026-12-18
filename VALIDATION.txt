@@ -1,3 +1,68 @@
+USB network/SSH Tools switches — 2026-12-18
+=========================================
+Implemented: Tools / USB NETWORK / SSH offers a live USB network/SSH switch
+and an independent saved CHECK AT LAUNCHER START switch. The live value comes
+from current configfs/UDC, interface UP/IPv4 and ssh.service readback. The startup
+preference defaults OFF and is stored in usb-network.json beside the launcher.
+It checks/enables once per launcher process; it does not fight manual OFF in
+that session. External state changes are reflected by periodic inspections.
+
+USB operations run in one worker. The UI shows pending state immediately but
+retains actual ON/OFF until the owner replies, preventing a fast app selection
+from racing an outstanding change. Applications wait for USB changes, and the
+worker joins before launcher exit. A healthy ON request is read-only. OFF uses
+NetworkManager device disconnect without unbinding USB, stopping SSH elsewhere,
+or changing audio/MIDI. Adding a missing NCM function preserves known stock
+functions and descriptors while briefly reconnecting the composite device.
+Unknown/ambiguous layouts fail rather than being overwritten. Fresh gadgets
+use the saved stock AudioOnly/MidiFiles/AudioMidiFiles mode plus requested NCM.
+New NetworkManager profiles use save no; no stock OS/service enablement or
+persistent profile edits are made by this integration.
+
+Software: all 201 tests pass natively on the physical GR-2; host tests pass with
+16 platform-dependent skips. Coverage includes existing healthy state, SSH-only
+activation, network-only OFF, live external changes, saved startup preference,
+manual OFF with startup ON, in-memory profile arguments, preserved audio/MIDI,
+rollback/rebinding, unknown/malformed configurations, preference-write failure,
+error recovery from actual state, and the pending-request/app-selection race.
+Tools touch/Operator navigation and existing lifecycle/saver/control tests pass.
+
+Physical firmware 1.8.4 checks, using protocol-driven production UI actions:
+- The Tools switch initially showed ON for the already active stock USB network.
+  OFF removed its IPv4 connection while UDC stayed bound and SSH stayed active.
+  ON reused the stock NetworkManager profile. No configfs writes occurred in
+  this cycle, and all audio/MIDI links and UAC2 format/channel settings matched.
+- An additional explicit ON while already ON caused no network activation or
+  configfs writes. Startup preference ON was saved by the actual Tools UI.
+- A real reboot with startup checking ON made USB SSH reachable with only the
+  normal launcher running. The boot ID changed; ursengine had not run. NCM,
+  MIDI and UAC2 were present. UAC2 read back c_chmask 255, p_chmask 1023,
+  rates 48000 and sample sizes 2, matching saved stock AudioMidiFiles intent.
+- Removing only NCM from the retained audio/MIDI gadget exposed OFF. Launcher
+  code added it back, rebound the same controller and restored networking,
+  retaining the other functions/attributes. This test involved USB reenumeration.
+- Physical creation/removal of a uniquely identified save-no profile left the
+  persistent NetworkManager profile contents unchanged. Existing profiles were
+  preserved during ordinary launcher ON/OFF operations as well.
+- The final UI check began with startup ON, honored manual OFF, reenabled the
+  network, then saved startup OFF. The final state is network ON / startup OFF.
+- The normal launcher countdown successfully handed control to Original Synth.
+  The vendor engine rebuilt USB, and networking/SSH returned in the saved
+  AudioMidiFiles mode. This does not claim that stock AudioOnly mode, which
+  omits networking, would preserve USB SSH after handoff.
+- Physical SDL captures verified the complete 1024x600 page with both actual
+  switch values. Actions were injected through the real UI protocol; this does
+  not claim hand-operated touch/encoder acceptance or audio/MIDI fidelity.
+
+The source-only runtime bundle builds identically on host and instrument:
+SHA256 6244484b28775eda7c4f302c23a146a73c0eeabd9082bebcb51e20401d7ab863.
+The installed modules/documentation match the checked source, and all 26
+installed manifest entries verify. The existing USB-driver integration entry,
+saved launcher configuration, favourites and application data were preserved.
+The normal launcher is left open with networking ON and startup checking OFF.
+Temporary task staging/captures/diagnostics and the one-shot UI instrumentation
+were removed. No stock OS filesystem was remounted or changed by the update.
+
 Cold-boot LED brightness and faster sweep — 2026-12-18
 =====================================================
 Implemented and installed: the hardware supervisor now prepares PWM0 before
