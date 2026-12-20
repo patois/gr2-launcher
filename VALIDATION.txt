@@ -826,3 +826,8 @@ storage on the physical GR-2. Source hashes, Python compilation and the
 preserved byte for byte. The running supervisor was left undisturbed: the
 new animation takes effect on its next start. This installation check does
 not establish visual smoothness or brightness acceptance.
+
+On subsequent activation, the instrument's existing synth service was
+restarted. A fresh launcher supervisor reported menu ready with 19 entries,
+and the boot supervisor acknowledged readiness. The updated animation was
+loaded on this start. Perceived fade smoothness remains for owner review.
