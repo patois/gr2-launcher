@@ -25,9 +25,12 @@ if os.environ['TEST_CASE']=='startup':
  if not Path('app-started').exists():
   time.sleep(.1)
   assert not Path('startup-started').exists(), 'LED animation preceded UI ready'
- else:assert Path('startup-started').read_text()=='x', 'Unexpected extra startup burst'
+ else:assert Path('startup-started').read_text()=='x', 'Unexpected extra startup animation'
  Path('ready-sent').touch()
 s.sendall(b'{"type":"ready"}\\n')
+if os.environ['TEST_CASE']=='startup':
+ deadline=None if Path('app-started').exists() else time.monotonic()+8
+ s.sendall((json.dumps(dict(type='countdown',deadline=deadline))+'\\n').encode())
 if os.environ['TEST_CASE']=='ui-stall':time.sleep(30)
 buffer=b'';stage=0
 while True:
@@ -41,7 +44,7 @@ while True:
    if os.environ['TEST_CASE']=='startup':
     until=time.monotonic()+1
     while not Path('startup-started').exists() and time.monotonic()<until:time.sleep(.001)
-    expected='xx' if Path('app-started').exists() else 'x'
+    expected='x'
     until=time.monotonic()+1
     while Path('startup-started').read_text()!=expected and time.monotonic()<until:time.sleep(.001)
     assert Path('startup-started').read_text()==expected
@@ -188,7 +191,8 @@ apps=[app]
 if os.environ['TEST_CASE'] in ('arrange','arrange-confirm','arrange-cancel'):apps.append(App('extra','Extra','','Test',root,[sys.executable,str(root/'app.py')],{},root))
 class Startup:
  duration=.08
- def __init__(self,reader,panel,now):
+ def __init__(self,reader,panel,now,duration=8):
+  assert duration==8
   assert (root/'ready-sent').exists(), 'Startup preceded ready'
   with (root/'startup-started').open('a') as file:file.write('x')
   self.done=False
@@ -233,10 +237,10 @@ print(json.dumps({'preferences':json.loads((root/'favourites.json').read_text())
                 if path.exists():self.assertEqual(path.read_text().rsplit(')',1)[1].split()[0],'Z')
             return state
 
-    def test_startup_waits_for_presented_menu_and_runs_once_on_each_return(self):
+    def test_startup_follows_active_countdown_and_does_not_replay_on_return(self):
         state=self.session('startup')
         self.assertEqual(state['result'],0)
-        self.assertEqual(state['startup_calls'],'xx')
+        self.assertEqual(state['startup_calls'],'x')
         self.assertEqual(state['countdowns'],['8','0'])
 
     def test_shared_volume_is_available_before_app_and_restored(self):

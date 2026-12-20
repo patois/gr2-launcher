@@ -399,6 +399,7 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                      for i,(name,desc,source) in enumerate([
                          ('ScummVM','Adventure games','USB'),('Your application','Ready to launch','Internal')])])
     buffer=b'';last_ping=0;ready=False;dirty=True;next_frame=0;last_count=-1
+    last_deadline=object()
     note='PRESS KEYS OR TOUCH THE SCREEN';key_note='';touch_note=''
     sdl=SDL()
     def send(message):
@@ -577,6 +578,9 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
                 if snapshot:sdl.snapshot(snapshot);return 0
                 sdl.present();dirty=False;next_frame=now+1/30
                 if not ready:send({'type':'ready'});ready=True
+            if ready and menu.deadline!=last_deadline:
+                send(dict(type='countdown',deadline=menu.deadline))
+                last_deadline=menu.deadline
             if now-last_ping>=1:send({'type':'ping'});last_ping=now
             time.sleep(.005)
     finally:

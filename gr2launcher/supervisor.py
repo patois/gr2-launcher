@@ -1,5 +1,6 @@
 """Hardware owner and app lifecycle. Returning lets vendor runrs continue."""
 import json
+import math
 import os
 from pathlib import Path
 import signal
@@ -147,7 +148,7 @@ def run(config,root):
             last_network=None
             channel.send(dict(type='preferences',error=favourites.error))
             channel.send(dict(type='config',countdown_seconds=config['countdown_seconds'] if first_menu else 0,
-                              countdown_delay_seconds=StartupLEDs.duration if first_menu else 0,
+                              countdown_delay_seconds=0,
                               touch_rotation=0,op_sign=config['op_sign'],contact_capacity=getattr(touch,'capacity',1)))
             started=last_ui=time.monotonic();last_ping=0;last_scan=0
             apps={};previous=None;ready=False;selection=None;tools=False;arrangement=None
@@ -183,8 +184,18 @@ def run(config,root):
                         boot_ready=True
                         ready=True
                         print('gr2-launcher: menu ready; '+str(len(apps))+' entries',flush=True)
-                        # UI sends ready only after presenting its first frame.
-                        startup=StartupLEDs(reader,panel,time.monotonic())
+                    elif kind=='countdown' and ready:
+                        # UI publishes its actual monotonic deadline after the
+                        # first frame, and clears it on every cancellation path.
+                        deadline=msg.get('deadline')
+                        if deadline is None:
+                            if startup:startup.close()
+                        elif first_menu and startup is None and config['countdown_seconds']>0:
+                            if type(deadline) not in (int,float) or not math.isfinite(deadline):
+                                raise RuntimeError('Invalid countdown deadline')
+                            if deadline>now:
+                                duration=config['countdown_seconds']
+                                startup=StartupLEDs(reader,panel,deadline-duration,duration=duration)
                     elif kind=='choose':
                         if not files.busy and not network.busy:selection=msg.get('id');break
                     elif kind=='usb-network' and tools:

@@ -22,10 +22,10 @@ class Tests(unittest.TestCase):
     def levels(self):return self.animation.levels_at(self.now)
 
     def test_all_lamps_fade_hold_and_extinguish_in_panel_order(self):
-        self.assertEqual(set(STARTUP_LEDS),set(LED_BITS))
-        self.assertEqual(len(set(STARTUP_LEDS)),len(LED_BITS))
+        self.assertEqual(STARTUP_LEDS,('WIN','FIL','MIX','ENV','MOD','EFX','PEQ','MAC'))
+        self.assertEqual(len(set(STARTUP_LEDS)),8)
         a=self.animation
-        self.assertAlmostEqual(a.duration,8.68)
+        self.assertAlmostEqual(a.duration,8.)
         for index,name in enumerate(STARTUP_LEDS):
             start=index*a.spacing
             for phase in (a.fade_seconds,a.fade_seconds+a.hold_seconds/2,
@@ -119,9 +119,51 @@ class Tests(unittest.TestCase):
             for elapsed in (0.,.1,.5,1.,1.126,1.14):self.tick(elapsed)
             self.animation.close(flush=True)
 
-    def test_countdown_delay_and_cancellation(self):
-        menu=Menu();menu.set_countdown(8,10,StartupLEDs.duration)
-        self.assertAlmostEqual(menu.countdown_starts,18.68);self.assertAlmostEqual(menu.deadline,26.68)
+    def test_countdown_starts_immediately_and_cancellation(self):
+        menu=Menu();menu.set_countdown(8,10)
+        self.assertAlmostEqual(menu.countdown_starts,10);self.assertAlmostEqual(menu.deadline,18)
         menu.interact();self.assertIsNone(menu.deadline)
-        menu.set_countdown(0,10,StartupLEDs.duration);self.assertIsNone(menu.deadline)
+        menu.set_countdown(0,10);self.assertIsNone(menu.deadline)
         menu.set_countdown(8,50);self.assertEqual(menu.deadline,58)
+
+    def test_sequence_scales_to_configured_countdown(self):
+        for duration in (.5,5.,12.):
+            a=StartupLEDs(self.reader,self.panel,10.,duration=duration)
+            self.assertEqual(a.duration,duration)
+            for index,name in enumerate(STARTUP_LEDS):
+                self.assertAlmostEqual(a.levels_at(10.+(index+.5)*duration/8)[name],1.)
+            self.assertEqual(a.levels_at(10.+duration),{})
+        for invalid in (0,-1,float('inf'),float('nan')):
+            with self.assertRaises(ValueError):StartupLEDs(self.reader,self.panel,10.,duration=invalid)
+
+    def test_ui_reports_presented_countdown_and_cancellation(self):
+        import itertools,json,socket
+        from unittest.mock import patch
+        from gr2launcher.ui import run
+        from test_screen_test import Display
+        a,b=socket.socketpair()
+        b.sendall((json.dumps(dict(type='config',countdown_seconds=8,touch_rotation=0))+'\n').encode())
+        class Frames(Display):
+            count=0
+            def events(self):
+                self.count+=1
+                if self.count==2:return [('key',1073741903,True)]
+                if self.count==3:return [('quit',)]
+                return []
+            def present(self):pass
+            def close(self):pass
+        try:
+            with patch('gr2launcher.ui.SDL',return_value=Frames()),patch('gr2launcher.ui.time.monotonic',side_effect=itertools.count(100,.1)),patch('gr2launcher.ui.time.sleep'):
+                self.assertEqual(run(fd=a.detach()),0)
+            data=b''
+            while True:
+                chunk=b.recv(65536)
+                if not chunk:break
+                data+=chunk
+            messages=[json.loads(line) for line in data.splitlines()]
+            states=[m['deadline'] for m in messages if m['type']=='countdown']
+            self.assertEqual(len(states),2)
+            self.assertAlmostEqual(states[0],108.1)
+            self.assertIsNone(states[1])
+            self.assertLess(next(i for i,m in enumerate(messages) if m['type']=='ready'),next(i for i,m in enumerate(messages) if m['type']=='countdown'))
+        finally:a.close();b.close()

@@ -1,19 +1,24 @@
-"""Sequential eased LED fades after each launcher screen is presented."""
+"""Upper-row LED fades synchronized to the automatic synth countdown."""
 import math
 
-# Panel position, not output-bit order: top row, then the lower controls.
-STARTUP_LEDS=('WIN','FIL','MIX','ENV','MOD','EFX','PEQ','MAC',
-              'OP_PUSH','SHIFT','REC','PLAY','PRESET','SETTINGS')
+# Physical top-row order, not output-bit order.
+STARTUP_LEDS=('WIN','FIL','MIX','ENV','MOD','EFX','PEQ','MAC')
 
 
 class StartupLEDs:
-    fade_seconds=.25
-    hold_seconds=.12
+    fade_seconds=.4
+    hold_seconds=.2
     seconds_per_led=2*fade_seconds+hold_seconds
     spacing=seconds_per_led
     duration=(len(STARTUP_LEDS)-1)*spacing+seconds_per_led
 
-    def __init__(self,reader,panel,now):
+    def __init__(self,reader,panel,now,duration=8.):
+        if not math.isfinite(duration) or duration<=0:
+            raise ValueError('LED countdown duration must be positive and finite')
+        self.duration=duration
+        self.seconds_per_led=self.spacing=duration/len(STARTUP_LEDS)
+        self.fade_seconds=self.spacing*.4
+        self.hold_seconds=self.spacing*.2
         self.reader=reader;self.panel=panel;self.started=now
         self.cleared_at=None;self.done=False
         self.reader.set_led_envelope(self.levels_at)

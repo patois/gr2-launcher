@@ -831,3 +831,29 @@ On subsequent activation, the instrument's existing synth service was
 restarted. A fresh launcher supervisor reported menu ready with 19 entries,
 and the boot supervisor acknowledged readiness. The updated animation was
 loaded on this start. Perceived fade smoothness remains for owner review.
+
+2026-12-20 — top-row LEDs follow the synth countdown
+--------------------------------------------------
+The eight upper-row button LEDs now perform one sequential fade/hold/fade
+sweep over the actual automatic synth countdown. At the default eight seconds
+each LED fades in for 400 ms, holds for 200 ms, then fades out for 400 ms.
+Other countdown lengths scale the full sweep proportionally. There is no
+preceding animation delay. Operator and the lower buttons remain dark.
+The UI publishes its actual monotonic deadline after presenting the screen
+and publishes cancellation; the hardware owner stops the envelope on cancel
+and clears it before handoff. No countdown means no animation, including
+app-to-menu returns. Shared brightness and user settings are preserved.
+
+Host build/bundle verification passed 204 tests with 16 platform skips.
+On the physical GR-2, 11 synthetic LED/UI checks and 15 process lifecycle
+checks passed using isolated test fixtures, without opening panel hardware.
+These cover fade/hold/off transport, countdown scaling/cancellation messages,
+readiness ordering, app returns, crashes, stalls and cleanup. Updated sources
+and checksum entries were installed in writable launcher storage; saved config
+and favourites were preserved byte for byte. The service restarted and the
+fresh launcher reported its menu ready with 19 entries. Visual smoothness
+and perceived brightness acceptance remain unmeasured.
+
+The unattended countdown subsequently handed control to the stock engine;
+process inspection confirmed ursengine running and the launcher exited.
+Dedicated task staging and test diagnostics were removed after validation.

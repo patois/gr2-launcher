@@ -83,16 +83,16 @@ preferences. A storage error appears at the bottom of the menu. If CONFIRM
 fails, the preview stays open so you can retry or cancel; the saved layout
 stays intact.
 
-Each time the launcher screen appears, its LEDs animate one at a time from
-left to right: the top row, followed by Operator and the lower buttons. Each
-LED eases in over 0.25 seconds, holds at full brightness for 0.12 seconds, then
-eases out over 0.25 seconds before the next LED starts (8.68 seconds total).
-The panel sampling worker evaluates the envelope on every transfer, so menu
-work cannot hold a stale fade level. All lamps finish off. Full brightness is
-relative to the saved LED brightness setting, which remains unchanged. The
-menu stays usable; selecting an entry early cancels the animation and clears
-the lamps. Every return from an app replays it once, after the launcher screen
-is presented.
+During the automatic synth countdown, only the eight top-row button LEDs fade
+in sequence from WIN to MAC. One complete sweep spans the configured countdown:
+with the default eight seconds, each LED fades in for 0.4 seconds, holds at full
+brightness for 0.2 seconds, then fades out for 0.4 seconds. The animation uses
+the screen's actual countdown deadline and stops when the countdown is cancelled
+or an entry is selected. There is no separate animation delay before counting.
+The lower buttons and Operator remain dark. Disabling the countdown also disables
+this animation; returning from an app does not replay it. Panel sampling drives
+the fades independently of menu work. The saved shared LED brightness remains
+unchanged, and lamps clear before handing control to an application or stock.
 
 On hardware startup the supervisor also prepares a missing panel LED PWM
 channel using the saved stock LED brightness. It verifies the BCM2835 PWM
@@ -102,9 +102,8 @@ Brightness queries remain read-only,
 and apps continue to use the launcher brightness API. Missing or invalid stock
 settings produce an error rather than an invented brightness default.
 
-PRESET chooses Original Synth. The 8-second default countdown follows the
-startup animation and is cancelled by
-interaction. Set countdown_seconds to 0 to keep the menu open indefinitely.
+PRESET chooses Original Synth. The 8-second default countdown runs alongside
+the top-row LED animation and is cancelled by interaction. Set countdown_seconds to 0 to keep the menu open indefinitely.
 Hold PLAY + PRESET for 3 seconds to stop an app and return to the launcher.
 Hold SHIFT + PLAY + PRESET for 3 seconds to stop it and start the stock synth.
 Both gestures work outside the app, even without an app-native Quit.
