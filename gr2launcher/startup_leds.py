@@ -1,4 +1,4 @@
-"""One short overlapping LED burst after each launcher screen is presented."""
+"""Sequential eased LED fades after each launcher screen is presented."""
 import math
 
 # Panel position, not output-bit order: top row, then the lower controls.
@@ -7,8 +7,10 @@ STARTUP_LEDS=('WIN','FIL','MIX','ENV','MOD','EFX','PEQ','MAC',
 
 
 class StartupLEDs:
-    seconds_per_led=.12
-    spacing=seconds_per_led/3
+    fade_seconds=.25
+    hold_seconds=.12
+    seconds_per_led=2*fade_seconds+hold_seconds
+    spacing=seconds_per_led
     duration=(len(STARTUP_LEDS)-1)*spacing+seconds_per_led
 
     def __init__(self,reader,panel,now):
@@ -17,11 +19,21 @@ class StartupLEDs:
         self.reader.set_led_envelope(self.levels_at)
 
     def levels_at(self,now):
-        elapsed=now-self.started;levels={}
-        for index,name in enumerate(STARTUP_LEDS):
-            phase=(elapsed-index*self.spacing)/self.seconds_per_led
-            if 0<phase<1:levels[name]=math.sin(math.pi*phase)**2
-        return levels
+        elapsed=now-self.started
+        if elapsed<=0 or elapsed>=self.duration:return {}
+        index=int(elapsed/self.spacing)
+        phase=elapsed-index*self.spacing
+        if phase<=0:return {}
+        # Raised-cosine edges meet black and the full-brightness hold with
+        # zero slope. Only one lamp is active; the next starts after fade-out.
+        if phase<self.fade_seconds:
+            level=math.sin(math.pi/2*phase/self.fade_seconds)**2
+        elif phase<self.fade_seconds+self.hold_seconds:
+            level=1.
+        else:
+            remaining=self.seconds_per_led-phase
+            level=math.sin(math.pi/2*remaining/self.fade_seconds)**2
+        return {STARTUP_LEDS[index]:level}
 
     def tick(self,now):
         if self.done:return

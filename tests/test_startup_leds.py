@@ -21,35 +21,69 @@ class Tests(unittest.TestCase):
         self.now=10.+elapsed;self.panel.samples+=10;self.animation.tick(self.now)
     def levels(self):return self.animation.levels_at(self.now)
 
-    def test_all_lamps_peak_in_panel_order_and_total_duration_stays_a_burst(self):
+    def test_all_lamps_fade_hold_and_extinguish_in_panel_order(self):
         self.assertEqual(set(STARTUP_LEDS),set(LED_BITS))
         self.assertEqual(len(set(STARTUP_LEDS)),len(LED_BITS))
-        self.assertAlmostEqual(self.animation.duration,.64)
-        for index,name in enumerate(STARTUP_LEDS):
-            self.tick(index*self.animation.spacing+self.animation.seconds_per_led/2)
-            self.assertAlmostEqual(self.levels()[name],1.)
-            self.assertTrue(all(level<1 for key,level in self.levels().items() if key!=name))
-
-    def test_next_lamp_rises_while_previous_falls_without_a_dark_gap(self):
         a=self.animation
-        for index in range(len(STARTUP_LEDS)-1):
-            samples=[]
-            for fraction in (.6,.75,.9):
-                self.tick(index*a.spacing+a.seconds_per_led*fraction)
-                levels=self.levels();previous=levels[STARTUP_LEDS[index]];following=levels[STARTUP_LEDS[index+1]]
-                self.assertGreater(previous+following,1.)
-                self.assertGreater(previous,0);self.assertGreater(following,0)
-                samples.append((previous,following))
-            self.assertGreater(samples[0][0],samples[-1][0])
-            self.assertLess(samples[0][1],samples[-1][1])
+        self.assertAlmostEqual(a.duration,8.68)
+        for index,name in enumerate(STARTUP_LEDS):
+            start=index*a.spacing
+            for phase in (a.fade_seconds,a.fade_seconds+a.hold_seconds/2,
+                          a.fade_seconds+a.hold_seconds):
+                self.tick(start+phase)
+                self.assertEqual(set(self.levels()),{name})
+                self.assertAlmostEqual(self.levels()[name],1.)
+            self.tick(start+a.fade_seconds/2)
+            self.assertAlmostEqual(self.levels()[name],.5)
+            self.tick(start+a.seconds_per_led-a.fade_seconds/2)
+            self.assertAlmostEqual(self.levels()[name],.5)
 
-    def test_leading_and_trailing_edges_fade_to_black(self):
-        self.tick(0);self.assertEqual(self.levels(),{})
-        self.tick(self.animation.seconds_per_led/4)
-        self.assertAlmostEqual(self.levels()['WIN'],.5)
-        self.tick(self.animation.duration-self.animation.seconds_per_led/4)
-        self.assertEqual(set(self.levels()),{'SETTINGS'})
-        self.assertAlmostEqual(self.levels()['SETTINGS'],.5)
+    def test_smooth_monotonic_edges_and_no_overlapping_lamps(self):
+        a=self.animation
+        for index,name in enumerate(STARTUP_LEDS):
+            start=index*a.spacing
+            rising=[];falling=[]
+            for step in range(1,101):
+                phase=a.fade_seconds*step/101
+                self.tick(start+phase)
+                self.assertEqual(set(self.levels()),{name})
+                rising.append(self.levels()[name])
+                self.tick(start+a.seconds_per_led-phase)
+                self.assertEqual(set(self.levels()),{name})
+                falling.append(self.levels()[name])
+            self.assertEqual(rising,sorted(rising))
+            self.assertEqual(falling,sorted(falling))
+            self.assertLess(rising[0],.001)
+            self.assertGreater(rising[-1],.999)
+            for up,down in zip(rising,falling):self.assertAlmostEqual(up,down)
+        # No jump in brightness or slope at either end of each eased edge.
+        self.tick(a.fade_seconds*.001)
+        self.assertLess(self.levels()['WIN'],.00001)
+        self.tick(a.fade_seconds*.999)
+        self.assertLess(1-self.levels()['WIN'],.00001)
+
+    def test_leading_trailing_and_handoff_edges_are_black(self):
+        a=self.animation
+        for elapsed in (-1,0,a.duration,a.duration+1):
+            self.tick(elapsed);self.assertEqual(self.levels(),{})
+        epsilon=.000001
+        for index in range(1,len(STARTUP_LEDS)):
+            self.tick(index*a.spacing-epsilon)
+            self.assertEqual(set(self.levels()),{STARTUP_LEDS[index-1]})
+            self.assertLess(max(self.levels().values()),1e-9)
+            self.tick(index*a.spacing+epsilon)
+            self.assertEqual(set(self.levels()),{STARTUP_LEDS[index]})
+            self.assertLess(max(self.levels().values()),1e-9)
+
+    def test_full_brightness_hold_is_continuously_on_at_transport(self):
+        from unittest.mock import patch
+        a=self.animation
+        with patch('gr2launcher.hardware.time.monotonic') as clock:
+            for index,name in enumerate(STARTUP_LEDS):
+                for step in range(100):
+                    clock.return_value=10.+index*a.spacing+a.fade_seconds+a.hold_seconds*step/100
+                    word=(~int.from_bytes(self.reader.leds.wire(),'big'))&((1<<64)-1)
+                    self.assertEqual(word,1<<LED_BITS[name])
 
     def test_panel_samples_advance_envelope_even_when_supervisor_stalls(self):
         from unittest.mock import patch
@@ -63,7 +97,7 @@ class Tests(unittest.TestCase):
                 for name in counts:counts[name]+=bool(word&(1<<LED_BITS[name]))
             self.assertEqual(self.reader.leds.wire(),b'\xff'*8)
         for count in counts.values():
-            self.assertAlmostEqual(count,rate*self.animation.seconds_per_led/2,delta=1.01)
+            self.assertAlmostEqual(count,rate*(self.animation.fade_seconds+self.animation.hold_seconds),delta=1.01)
 
     def test_completion_waits_for_clear_transmission_then_remains_off(self):
         self.tick(.5);self.tick(self.animation.duration+.001)
@@ -87,7 +121,7 @@ class Tests(unittest.TestCase):
 
     def test_countdown_delay_and_cancellation(self):
         menu=Menu();menu.set_countdown(8,10,StartupLEDs.duration)
-        self.assertAlmostEqual(menu.countdown_starts,10.64);self.assertAlmostEqual(menu.deadline,18.64)
+        self.assertAlmostEqual(menu.countdown_starts,18.68);self.assertAlmostEqual(menu.deadline,26.68)
         menu.interact();self.assertIsNone(menu.deadline)
         menu.set_countdown(0,10,StartupLEDs.duration);self.assertIsNone(menu.deadline)
         menu.set_countdown(8,50);self.assertEqual(menu.deadline,58)

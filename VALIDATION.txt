@@ -806,3 +806,23 @@ in the installed launcher; configuration, favourites and the installed USB
 integration entry are preserved. No stock OS filesystems are remounted or
 modified. Hardware acceptance beyond this counted Operator run is limited to
 the existing controls/lifecycle checks and subsequent application workflow.
+
+2026-12-20 — sequential startup LED fades
+-----------------------------------------
+Each LED now uses a 250-ms raised-cosine fade in, 120-ms full-brightness
+hold and 250-ms fade out before the next LED starts. The 14-lamp sequence
+lasts 8.68 seconds. Existing panel sampling, saved brightness, early
+cancellation, off transmission and countdown sequencing remain in use.
+
+Host source build and bundle verification passed: 202 tests, 16 platform
+skips. Synthetic checks cover panel order, monotonic symmetric fade edges,
+black handoffs, continuous full-brightness transport during each hold,
+integrated pulse density, stalled consumer behavior and cancellation.
+Physical appearance and perceived smoothness remain unverified.
+
+The animation module and matching README were installed in writable launcher
+storage on the physical GR-2. Source hashes, Python compilation and the
+8.68-second duration were verified there; configuration and favourites were
+preserved byte for byte. The running supervisor was left undisturbed: the
+new animation takes effect on its next start. This installation check does
+not establish visual smoothness or brightness acceptance.

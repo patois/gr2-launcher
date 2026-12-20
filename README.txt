@@ -83,15 +83,16 @@ preferences. A storage error appears at the bottom of the menu. If CONFIRM
 fails, the preview stays open so you can retry or cancel; the saved layout
 stays intact.
 
-Each time the launcher screen appears, its LEDs make one quick left-to-right
-burst: the top row, followed by Operator and the lower buttons. Adjacent fades
-overlap, so the next LED brightens while the previous one fades out. Each pulse
-lasts 0.12 seconds, starting 0.04 seconds apart (0.64 seconds total). Three
-adjacent pulses overlap; the panel sampling worker evaluates their envelopes
-on every transfer, so menu work cannot hold a stale fade level. All lamps
-finish off. The shared LED brightness setting remains unchanged. The menu stays
-usable; selecting an entry early cancels the burst and clears the lamps. Every
-return from an app replays it once, after the launcher screen is presented.
+Each time the launcher screen appears, its LEDs animate one at a time from
+left to right: the top row, followed by Operator and the lower buttons. Each
+LED eases in over 0.25 seconds, holds at full brightness for 0.12 seconds, then
+eases out over 0.25 seconds before the next LED starts (8.68 seconds total).
+The panel sampling worker evaluates the envelope on every transfer, so menu
+work cannot hold a stale fade level. All lamps finish off. Full brightness is
+relative to the saved LED brightness setting, which remains unchanged. The
+menu stays usable; selecting an entry early cancels the animation and clears
+the lamps. Every return from an app replays it once, after the launcher screen
+is presented.
 
 On hardware startup the supervisor also prepares a missing panel LED PWM
 channel using the saved stock LED brightness. It verifies the BCM2835 PWM
