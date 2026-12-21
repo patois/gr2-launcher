@@ -28,7 +28,7 @@ Host requirements for building
   apply when running on the instrument, rather than when packaging on a host.
 
 Independent graphical launcher; the firmware patcher remains the separate
-gr2-fw-launcher-mod project. No sibling checkout is needed at runtime.
+gr2-firmware-patcher project. No sibling checkout is needed at runtime.
 
 Boot -> menu -> selected app -> menu after normal Quit.
 Choosing Original Synth, a failed app, launcher failure or held SHIFT + PLAY + PRESET
@@ -395,7 +395,7 @@ No backlight-off saver operation is provided. See APP_FORMAT.txt for details.
 Optional USB audio receive recovery
 -----------------------------------
 On affected instruments, install the current usb_audio_fix.py integration
-from gr2-fw-launcher-mod after updating the launcher. See USB_AUDIO_FIX.md
+from gr2-firmware-patcher after updating the launcher. See USB_AUDIO_FIX.md
 in that project. The launcher bundle does not enable the workaround by itself.
 The wrapper requests supervision with GR2_USB_RECOVERY=1. The launcher consumes
 this flag before starting children. It preserves the worker during menu and
