@@ -272,8 +272,9 @@ can select volume native to share only Phones. See APP_FORMAT.txt for routing an
 opt-out profiles. The knobs are sampled before playback begins; settings are
 restored after the app tree exits. No extra daemon or firmware update is needed.
 
-Source-only distribution and required inputs
+Release packages and required inputs
 -------------------------------------------
+Download gr2-launcher.tar and its checksum for a verified release bundle.
 This repository ships launcher source, tests, configuration and build tools.
 It contains no third-party applications, firmware or games. Run python3 build.py
 to generate and verify your own launcher archive locally. The launcher itself
