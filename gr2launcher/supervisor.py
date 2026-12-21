@@ -20,6 +20,7 @@ from .volume import SessionVolume
 from .brightness import Brightness
 from .startup_leds import StartupLEDs
 from .usb_network import USBNetwork
+from .usb_recovery import USBRecovery
 
 
 class Channel:
@@ -54,34 +55,37 @@ class Channel:
         return result
 
 
-def session_members():
+def session_members(worker=None):
     """Only our dedicated process group, excluding this hardware-owning parent."""
     pgid=os.getpgrp()
     if pgid!=os.getpid():raise RuntimeError('Launcher does not own its process group')
+    # Exempt only the exact, still-owned Popen child between menu/app sessions.
+    # An exited worker is reaped by tick or final cleanup.
+    keep=worker.pid if worker is not None and worker.poll() is None else None
     result=[]
     for path in Path('/proc').glob('[0-9]*/stat'):
         try:
             pid=int(path.parent.name)
             fields=path.read_text().rsplit(')',1)[1].split()
-            if pid!=os.getpid() and int(fields[2])==pgid:result.append(pid)
+            if pid not in (os.getpid(),keep) and int(fields[2])==pgid:result.append(pid)
         except (OSError,ValueError,IndexError):pass
     return result
 
 
-def signal_members(sig):
-    for pid in session_members():
+def signal_members(sig,worker):
+    for pid in session_members(worker):
         try:os.kill(pid,sig)
         except ProcessLookupError:pass
 
 
-def cleanup_children(children,grace=.7):
-    signal_members(signal.SIGTERM)
+def cleanup_children(children,grace=.7,worker=None):
+    signal_members(signal.SIGTERM,worker)
     end=time.monotonic()+grace
     while time.monotonic()<end:
         for child in children:child.poll()
-        if not session_members():return
+        if not session_members(worker):return
         time.sleep(.02)
-    signal_members(signal.SIGKILL)
+    signal_members(signal.SIGKILL,worker)
     for child in children:
         try:child.wait(timeout=.2)
         except subprocess.TimeoutExpired:pass
@@ -110,6 +114,7 @@ def run(config,root):
         old_handlers[sig]=signal.signal(sig,lambda *_:stop.__setitem__(0,True))
     children=[];reader=panel=bridge=channel=touch=adc=volume=lights=None;status=None
     startup=None
+    recovery=USBRecovery(root)
     network=None
     try:
         value=os.environ.get('GR2_BOOT_STATUS_FD')
@@ -155,6 +160,7 @@ def run(config,root):
             analog={};last_adc=last_analog=0
             while not stop[0]:
                 now=time.monotonic()
+                recovery.tick(now)
                 network.tick(now)
                 current_network=network.snapshot()
                 if current_network!=last_network:
@@ -278,7 +284,7 @@ def run(config,root):
                 startup.close(flush=True);startup=None
             # GUI exits after selection; ensure every display-owning child is gone
             # before starting a new display client.
-            cleanup_children(children,.4)
+            cleanup_children(children,.4,recovery.worker)
             channel.sock.close();channel=None
             if adc:adc.close();adc=None
             if stop[0] or selection in (None,'stock'):return 0
@@ -316,6 +322,7 @@ def run(config,root):
             forced_return=None
             while not stop[0] and forced_return is None and application.poll() is None:
                 now=time.monotonic()
+                recovery.tick(now)
                 for event,source_stamp in panel.poll():
                     lights.activity()
                     if event[0]=='recovery':forced_return=event[1];break
@@ -358,7 +365,7 @@ def run(config,root):
             lights.restore_saver()
             reader.clear_leds()
             result=application.returncode
-            cleanup_children(children)
+            cleanup_children(children,worker=recovery.worker)
             if volume:volume.close();volume=None
             if adc:adc.close();adc=None
             if channel:channel.sock.close();channel=None
@@ -372,7 +379,9 @@ def run(config,root):
         if network:network.close()
         if lights:lights.restore_saver()
         if 'files' in locals():files.executor.shutdown(wait=True)
-        try:cleanup_children(children)
+        try:
+            try:recovery.close()
+            finally:cleanup_children(children)
         finally:
             try:
                 try:

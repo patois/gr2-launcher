@@ -391,3 +391,15 @@ cannot undo a newer wake. Normal preferences, logical lamp states, shared volume
 backlight brightness and PWM configuration remain independent. Low/Medium use
 25%/50% of normal duty; Disabled leaves it alone and Off sets LED duty to zero.
 No backlight-off saver operation is provided. See APP_FORMAT.txt for details.
+
+Optional USB audio receive recovery
+-----------------------------------
+On affected instruments, install the current usb_audio_fix.py integration
+from gr2-fw-launcher-mod after updating the launcher. See USB_AUDIO_FIX.md
+in that project. The launcher bundle does not enable the workaround by itself.
+The wrapper requests supervision with GR2_USB_RECOVERY=1. The launcher consumes
+this flag before starting children. It preserves the worker during menu and
+app changes, restarts it after an unexpected exit with bounded backoff, and
+stops it on return to the stock synth. Session cleanup still targets all
+other members of the launcher process group. Check journalctl -u rs.service
+for retries. No firmware reinstallation is required.

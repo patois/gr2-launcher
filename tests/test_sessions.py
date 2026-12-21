@@ -16,6 +16,14 @@ class SessionTests(unittest.TestCase):
     def session(self,case):
         with tempfile.TemporaryDirectory() as name:
             root=Path(name)
+            if case=='usb-worker':
+                (root/'usb_audio_fix.py').write_text('''import os,sys,time
+from pathlib import Path
+assert sys.argv[1:]==['--until-pid',str(os.getppid())]
+assert 'GR2_USB_RECOVERY' not in os.environ
+with open('worker-pids','a') as f:print(os.getpid(),file=f)
+time.sleep(30)
+''')
             ui='''
 import json, os, socket, sys, time
 from pathlib import Path
@@ -72,6 +80,13 @@ while True:
     if saved.get('order',[])!=['extra','demo']:
      s.sendall((json.dumps(dict(type='reorder',id='extra',target='demo',after=False))+'\\n').encode());continue
     assert [app['id'] for app in msg['apps']]==['extra','demo']
+   if os.environ['TEST_CASE']=='usb-worker':
+    assert 'GR2_USB_RECOVERY' not in os.environ
+    until=time.monotonic()+2
+    while not Path('worker-pids').exists() and time.monotonic()<until:time.sleep(.01)
+    pids=Path('worker-pids').read_text().split()
+    assert len(pids)==(2 if Path('app-started').exists() else 1)
+    os.kill(int(pids[-1]),0)
    choice='stock' if Path('app-started').exists() else 'demo'
    s.sendall((json.dumps(dict(type='choose',id=choice))+'\\n').encode());sys.exit(0)
 '''
@@ -80,6 +95,16 @@ while True:
 import os, signal, sys, time
 from pathlib import Path
 Path('app-started').touch()
+if os.environ['TEST_CASE']=='usb-worker':
+ assert 'GR2_USB_RECOVERY' not in os.environ
+ pids=Path('worker-pids')
+ pid=int(pids.read_text())
+ os.kill(pid,signal.SIGKILL)
+ until=time.monotonic()+4
+ while len(pids.read_text().split())<2 and time.monotonic()<until:time.sleep(.02)
+ assert len(pids.read_text().split())==2
+ assert not Path('/proc/'+str(pid)).exists()
+
 if os.environ['TEST_CASE']=='shared-volume':
  assert os.environ.get('GR2_TEST_VOLUME')=='ready'
  Path('volume-environment').touch()
@@ -225,6 +250,7 @@ print(json.dumps({'preferences':json.loads((root/'favourites.json').read_text())
                  'leftovers':s.session_members()}))
 '''
             env=dict(os.environ,TEST_CASE=case)
+            if case=='usb-worker':env['GR2_USB_RECOVERY']='1'
             result=subprocess.run([sys.executable,'-c',textwrap.dedent(harness),str(ROOT)],
                                   cwd=root,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
                                   text=True,timeout=12,start_new_session=True)
@@ -236,6 +262,12 @@ print(json.dumps({'preferences':json.loads((root/'favourites.json').read_text())
                 path=Path('/proc')/str(pid)/'stat'
                 if path.exists():self.assertEqual(path.read_text().rsplit(')',1)[1].split()[0],'Z')
             return state
+
+    def test_usb_worker_survives_menu_cleanup_restarts_and_is_reaped(self):
+        state=self.session('usb-worker')
+        self.assertEqual(state['result'],0)
+        self.assertEqual(state['countdowns'],['8','0'])
+        self.assertEqual(state['leftovers'],[])
 
     def test_startup_follows_active_countdown_and_does_not_replay_on_return(self):
         state=self.session('startup')
