@@ -3,7 +3,7 @@ import argparse,hashlib,io,json,tarfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 DIRECTORIES={'gr2launcher', 'tools', 'examples', 'integrations', 'tests'}
-ROOTFILES={'build.py', 'config.json', 'launcher.py', 'README.txt', '.gitignore', 'launch.sh', 'APP_FORMAT.txt', 'VALIDATION.txt', 'ENCODER_RESPONSE.md'}
+ROOTFILES={'LICENSE','build.py', 'config.json', 'launcher.py', 'README.txt', '.gitignore', 'launch.sh', 'APP_FORMAT.txt', 'VALIDATION.txt', 'ENCODER_RESPONSE.md'}
 SUFFIXES={'.py','.sh','.h','.cpp','.c','.json','.txt','.md','.xml','.conf','.ini'}
 def export(output):
  if output.exists():raise ValueError('Output already exists: '+str(output))

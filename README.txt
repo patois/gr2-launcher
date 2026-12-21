@@ -8,6 +8,23 @@ endorsed by, or supported by Tasty Chips. For installation help, bug reports,
 and support, please contact this project’s maintainers rather than Tasty Chips.
 Use it at your own risk.
 
+License
+-------
+Original launcher material is covered by the GR-2 Launcher Careware
+Source-Available License 1.0. Copyright (c) 2026 sdkboi. If the launcher
+helps you, please consider supporting a charity or doing someone a kindness.
+This request is voluntary.
+
+Paid performances and commercial recordings are allowed. Selling the
+software, charging for access or bundling it with a paid product requires
+separate written permission. Redistribution requires matching source under
+the same terms. See LICENSE for full conditions, including public source
+availability and network use. The encoder_response.py and panel_input.py
+modules retain their MIT license. Independent apps keep their own licenses.
+
+To export matching source from the same checkout as your build, run
+  python3 tools/export-source.py dist/gr2-launcher-source.tar.gz
+
 Host requirements for building
 ------------------------------
 
