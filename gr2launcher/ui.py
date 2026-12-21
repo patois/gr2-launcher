@@ -397,7 +397,7 @@ def run(fd=None,preview=False,snapshot=None,demo=False):
     if preview:
         menu.update([{'id':str(i),'name':name,'description':desc,'source':source,'kind':'app'}
                      for i,(name,desc,source) in enumerate([
-                         ('ScummVM','Adventure games','USB'),('Your application','Ready to launch','Internal')])])
+                         ('Example app','Ready to launch','USB'),('Your application','Ready to launch','Internal')])])
     buffer=b'';last_ping=0;ready=False;dirty=True;next_frame=0;last_count=-1
     last_deadline=object()
     note='PRESS KEYS OR TOUCH THE SCREEN';key_note='';touch_note=''

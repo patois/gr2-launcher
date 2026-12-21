@@ -90,17 +90,15 @@ class CatalogTests(unittest.TestCase):
         roots=storage_roots(DEFAULTS,mountinfo,sys)
         self.assertEqual([(str(r[0]),r[1]) for r in roots],
                          [('/media/internal/apps','Internal'),('/media/USB STICK/apps','USB')])
-    def test_scummvm_subdirectories_are_not_scanned(self):
-        app=self.root/'scummvm';(app/'current/bin').mkdir(parents=True)
-        (app/'.scummvm-gr2').touch();(app/'current/bin/scummvm').touch()
-        data=self.root/'data';(data/'config').mkdir(parents=True);(data/'games/monkey').mkdir(parents=True)
-        (app/'data-dir').write_text(str(data))
-        (data/'config/scummvm.ini').write_text('[scummvm]\n[monkey]\npath=monkey\ndescription=Monkey Island\n')
+    def test_nested_manifests_and_app_data_are_not_scanned(self):
+        app=self.root/'demo'
+        self.app(app/'content','nested')
+        (app/'settings.ini').write_text('[content]\npath=nested\n')
         apps,errors=discover([(self.root,'USB',1)])
         self.assertFalse(errors);self.assertEqual(apps,[])
-        self.app(self.root,'scummvm',command=['/bin/sh','launch.sh'])
+        self.app(self.root,'demo',command=['/bin/sh','launch.sh'])
         apps,errors=discover([(self.root,'USB',1)])
-        self.assertFalse(errors);self.assertEqual([a.id for a in apps],['scummvm'])
+        self.assertFalse(errors);self.assertEqual([a.id for a in apps],['demo'])
 
 
 class InputTests(unittest.TestCase):

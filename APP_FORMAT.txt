@@ -63,19 +63,9 @@ the synth. Apps must not use a special exit code to reboot or halt the unit.
 Games/apps must support Linux ARM64 and the installed graphics/audio APIs.
 Arbitrary ROM files are not treated as executable application entries.
 
-ScummVM integration
----------------------
-The launcher never enumerates ScummVM subdirectories, ROMs or game targets,
-and never reads scummvm.ini. It reads only immediate apps/*/gr2-app.json
-manifests. ScummVM is one app; choose games inside ScummVM itself.
-
-Generate a compatible manifest once, on the GR-2:
-  python3 /media/internal/gr2-launcher/integrations/scummvm_manifest.py \
-    /media/internal/apps/scummvm
-Review the printed JSON, then save it as apps/scummvm/gr2-app.json.
-The helper reads only data-dir and checks current/bin/scummvm exists.
-It invokes ScummVM directly, bypassing wrappers which manage rs.service or
-claim the physical panel. It does not modify existing ScummVM files.
+Only immediate apps/*/gr2-app.json manifests create menu entries. Nested
+content and configuration files are ignored. Choose individual projects or
+games within the application. App-specific setup belongs in the app's guide.
 
 Optional native input API
 --------------------------
@@ -95,7 +85,7 @@ Keys are ADC channel numbers, values 0..65535: 2=fader, 3=Phones, 4=Master.
 The launcher owns the ADC and restores its registers before the next menu/app.
 The app must not open SPI/GPIO/ADC. App-specific volume/mapping remains in
 the app's adapter. controls none avoids duplicate virtual devices when an
-app translates this feed to its own gamepad, as GrainBrick does.
+app translates this feed to its own gamepad.
 
 Shared volume profiles
 -----------------------
@@ -110,7 +100,7 @@ No global ALSA config or vendor engine setting is changed.
 volume: "native" requires input_analog. The supervisor owns Phones but does
 not add ALSA Master attenuation: the app applies Master to its own DSP output.
 GR2_LAUNCHER_PHONES_OWNER=supervisor tells the adapter not to open another
-Phones mixer. GrainBrick uses this mode, preserving its existing DSP gain.
+Phones mixer.
 
 volume: "app" leaves volume to the app (the compatibility default for old
 input_analog manifests). volume: "none" disables shared volume for an app.

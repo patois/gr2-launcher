@@ -14,7 +14,6 @@ ROOT=Path(__file__).resolve().parent
 def build():
     subprocess.run([sys.executable,'-m','unittest','discover','-s','tests','-v'],cwd=ROOT,check=True)
     names=['LICENSE','launch.sh','launcher.py','config.json','README.txt','APP_FORMAT.txt','ENCODER_RESPONSE.md']
-    names+=['integrations/scummvm_manifest.py']
     names+=sorted(str(p.relative_to(ROOT)) for p in (ROOT/'gr2launcher').glob('*.py'))
     files={name:(ROOT/name).read_bytes() for name in names}
     files['SHA256SUMS.json']=(json.dumps({n:hashlib.sha256(d).hexdigest() for n,d in files.items()},

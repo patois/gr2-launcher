@@ -70,7 +70,7 @@ No OS package installation, firmware write or overlay remount is performed.
 
 Add applications under /media/internal/apps/<app>/gr2-app.json, or
 <mounted-usb>/apps/<app>/gr2-app.json. Read APP_FORMAT.txt for the schema,
-ScummVM integration, compatible foreground commands and input mappings.
+compatible foreground commands and input mappings.
 The menu refreshes every 2 seconds; USB wins for duplicate app ids.
 
 Navigate with OP, select with OP push/PLAY, or touch a card then START.
@@ -260,15 +260,15 @@ when selected, causing a USB/SSH reconnection. A stock mode without networking c
 unavailable inside Original Synth. The launcher leaves the current
 USB setup in place on exit and finishes its own changes before handing over.
 
-Native applications such as GrainBrick can request input_events plus
+Native applications can request input_events plus
 input_analog and controls none. They consume the launcher's optional JSON
 input feed and create their own virtual gamepad/volume adapter, while the
 launcher retains exclusive physical SPI/GPIO/ADC ownership and recovery.
 See APP_FORMAT.txt. This interface extension does not alter the firmware hook.
 
 Shared volume: ordinary manifests default to volume alsa, using supervisor-owned
-Phones and a private ALSA Master stage. GrainBrick uses volume native: shared
-Phones plus its existing DSP Master gain. See APP_FORMAT.txt for routing and
+Phones and a private ALSA Master stage. Apps with their own DSP Master gain
+can select volume native to share only Phones. See APP_FORMAT.txt for routing and
 opt-out profiles. The knobs are sampled before playback begins; settings are
 restored after the app tree exits. No extra daemon or firmware update is needed.
 
